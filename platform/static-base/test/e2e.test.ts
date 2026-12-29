@@ -71,8 +71,9 @@ test(
         if (req.headers.authorization !== "Bearer tok") return res.writeHead(401).end();
         const name = url.pathname.startsWith(prefix) && url.searchParams.get("alt") === "media" ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
         if (!name || !name.startsWith(`${APP}/`)) return res.writeHead(403).end();
-        if (!objects.has(name)) return res.writeHead(404).end();
-        res.writeHead(200).end(objects.get(name));
+        const object = objects.get(name);
+        if (object === undefined) return res.writeHead(404).end();
+        res.writeHead(200, { "content-length": Buffer.byteLength(object) }).end(object);
       });
     });
     await new Promise<void>((r) => server.listen(0, "0.0.0.0", r));
@@ -232,8 +233,9 @@ test(
       const prefix = `/storage/v1/b/${BUCKET}/o/`;
       const name = url.pathname.startsWith(prefix) && url.searchParams.get("alt") === "media" ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
       if (!name) return res.writeHead(400).end();
-      if (!objects.has(name)) return res.writeHead(404).end();
-      res.writeHead(200).end(objects.get(name));
+      const object = objects.get(name);
+      if (object === undefined) return res.writeHead(404).end();
+      res.writeHead(200, { "content-length": Buffer.byteLength(object) }).end(object);
     });
     await new Promise<void>((r) => server.listen(0, "0.0.0.0", r));
     // Listening on a port: address() is an AddressInfo.
