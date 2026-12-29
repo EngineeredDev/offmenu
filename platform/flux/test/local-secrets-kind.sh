@@ -41,7 +41,7 @@ mkdir -p "$WORK"
 export KUBECONFIG="$WORK/kubeconfig"
 LOG="$WORK/output.log"
 : >"$LOG"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 kubectl_bin="$(cd "$repo_root" && mise which kubectl)"
 k() { "$kubectl_bin" --kubeconfig "$KUBECONFIG" --context "kind-$CLUSTER" "$@"; }
 say() { echo "$*" | tee -a "$LOG"; }

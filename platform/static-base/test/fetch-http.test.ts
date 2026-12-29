@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -21,6 +21,7 @@ import { afterAll, test } from "vitest";
 import { tarGz } from "../../../cli/lib/static.ts";
 import { fakeS3 } from "../../../providers/storage/testdata/fake-s3.ts";
 import { certificates } from "./tls.ts";
+import { removeWork } from "./recorder.ts";
 
 const IMAGE = process.env.OFFMENU_STATIC_BASE_IMAGE ?? "offmenu-static-base:test";
 const haveImage =
@@ -29,7 +30,7 @@ const haveOpenssl = spawnSync("openssl", ["version"], { encoding: "utf8" }).stat
 const SKIP = { skip: (!haveImage ? `${IMAGE} not built` : !haveOpenssl && "no openssl on this machine") as boolean, timeout: 120_000 };
 const work = mkdtempSync(join(tmpdir(), "offmenu-fetch-http-"));
 // spawnSync's timeout kills only sh; its children may still write here for a moment, so retry.
-afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+afterAll(() => removeWork(work));
 
 const BUCKET = "offmenu-static-test";
 const SESSION = {

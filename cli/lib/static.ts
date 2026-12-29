@@ -477,7 +477,10 @@ ${api} "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/art
 `;
   const checkScript = `set -euo pipefail
 dir="$RUNNER_TEMP/${PREVIEW_ARTIFACT}"
-[ "$(find "$dir" -mindepth 1 | wc -l)" -eq 1 ] && [ -f "$dir/site.tar.gz" ] && [ ! -L "$dir/site.tar.gz" ] || { echo "the artifact must hold exactly one regular file, site.tar.gz"; exit 1; }
+if [ "$(find "$dir" -mindepth 1 | wc -l)" -ne 1 ] || [ ! -f "$dir/site.tar.gz" ] || [ -L "$dir/site.tar.gz" ]; then
+  echo "the artifact must hold exactly one regular file, site.tar.gz"
+  exit 1
+fi
 [ "$(stat -c %s "$dir/site.tar.gz")" -le ${MAX_TARBALL} ] || { echo "site.tar.gz is more than ${MAX_TARBALL} bytes"; exit 1; }
 `;
   const requestScript = `set -euo pipefail

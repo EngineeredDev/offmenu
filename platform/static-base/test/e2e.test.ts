@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { test } from "vitest";
 
 import { tarGz } from "../../../cli/lib/static.ts";
+import { removeWork } from "./recorder.ts";
 
 /** What the fetcher sends to the fake STS: the fields the fake checks. */
 type StsRequest = { subjectToken?: unknown; audience?: unknown };
@@ -71,8 +72,9 @@ test(
         if (req.headers.authorization !== "Bearer tok") return res.writeHead(401).end();
         const name = url.pathname.startsWith(prefix) && url.searchParams.get("alt") === "media" ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
         if (!name || !name.startsWith(`${APP}/`)) return res.writeHead(403).end();
-        if (!objects.has(name)) return res.writeHead(404).end();
-        res.writeHead(200).end(objects.get(name));
+        const object = objects.get(name);
+        if (object === undefined) return res.writeHead(404).end();
+        res.writeHead(200, { "content-length": Buffer.byteLength(object) }).end(object);
       });
     });
     await new Promise<void>((r) => server.listen(0, "0.0.0.0", r));
@@ -126,7 +128,7 @@ test(
     t.onTestFinished(() => {
       spawnSync("docker", ["rm", "-f", web, fetcher]);
       server.close();
-      rmSync(work, { recursive: true, force: true });
+      removeWork(work, IMAGE);
     });
     const base = `http://${docker(["port", web, "8080/tcp"]).split("\n")[0]}`;
     const get = async (path: string) => {
@@ -232,8 +234,9 @@ test(
       const prefix = `/storage/v1/b/${BUCKET}/o/`;
       const name = url.pathname.startsWith(prefix) && url.searchParams.get("alt") === "media" ? decodeURIComponent(url.pathname.slice(prefix.length)) : null;
       if (!name) return res.writeHead(400).end();
-      if (!objects.has(name)) return res.writeHead(404).end();
-      res.writeHead(200).end(objects.get(name));
+      const object = objects.get(name);
+      if (object === undefined) return res.writeHead(404).end();
+      res.writeHead(200, { "content-length": Buffer.byteLength(object) }).end(object);
     });
     await new Promise<void>((r) => server.listen(0, "0.0.0.0", r));
     // Listening on a port: address() is an AddressInfo.
@@ -272,7 +275,7 @@ test(
     t.onTestFinished(() => {
       spawnSync("docker", ["rm", "-f", fetcher]);
       server.close();
-      rmSync(work, { recursive: true, force: true });
+      removeWork(work, IMAGE);
     });
     const status = (): any => {
       try {

@@ -28,7 +28,7 @@ APPLIER=system:serviceaccount:flux-system:offmenu-applier
 
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --kubeconfig "$KUBECONFIG" --context "kind-$CLUSTER" "$@"); }
 cleanup() {
   if [[ "${KEEP:-}" != 1 ]]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 || true; fi

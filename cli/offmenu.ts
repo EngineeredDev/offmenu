@@ -737,7 +737,11 @@ async function buildSite({ values, mode, work, log, json = false }: { values: Va
 }
 
 async function toolVersions(cwd: string) {
-  const version = async (cmd: string) => (await run(cmd, ["--version"], { cwd, allowFailure: true })).stdout.trim() || "absent";
+  // run() rejects when there is no such program.
+  const version = async (cmd: string) => {
+    const asked = await run(cmd, ["--version"], { cwd, allowFailure: true }).catch(() => null);
+    return asked?.stdout.trim() || "absent";
+  };
   return `node ${await version("node")}, pnpm ${await version("pnpm")}`;
 }
 

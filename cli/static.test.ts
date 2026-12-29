@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll as after, test } from "vitest";
@@ -305,6 +305,7 @@ const skip = (docker.status === 0 ? false : `docker or ${IMAGE} not available: d
 
 test("fetcher archive checks: good sites pass; links, devices, escapes and bombs are refused", { skip }, () => {
   const dir = tmp();
+  chmodSync(dir, 0o755); // the container's user reads it
   const file = (name: string, data = "x") => ({ name, data: Buffer.from(data) });
   const archives: [string, boolean, Buffer][] = [
     ["ok-ours", true, siteTarball(TEST_SITE, checkStaticFolder(TEST_SITE).files).tarball],
@@ -322,7 +323,10 @@ test("fetcher archive checks: good sites pass; links, devices, escapes and bombs
     ["not-gzip", false, Buffer.from("plain text")],
     ["bomb", false, tarGz([file("index.html"), { name: "big.bin", data: Buffer.alloc(257 * 1024 * 1024) }])],
   ];
-  for (const [name, , buffer] of archives) writeFileSync(join(dir, `${name}.tar.gz`), buffer);
+  for (const [name, , buffer] of archives) {
+    writeFileSync(join(dir, `${name}.tar.gz`), buffer);
+    chmodSync(join(dir, `${name}.tar.gz`), 0o644);
+  }
   const script = archives.map(([name]) => `printf '%s ' ${name}; offmenu-fetch --check-tar /in/${name}.tar.gz | tail -1`).join("; ");
   const run = spawnSync(
     "docker",

@@ -32,7 +32,7 @@ annotation_prefix="$(config annotationPrefix)"
 
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --context "kind-$CLUSTER" "$@"); }
 cleanup() {
   if [[ "${KEEP:-}" != 1 ]]; then kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; fi

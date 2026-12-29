@@ -21,7 +21,7 @@ repo_root="$(cd "$here/../../.." && pwd)"
 CLUSTER=offmenu-services-local
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --context "kind-$CLUSTER" "$@"); }
 # A port-forward in the background whose PID is kubectl's own (exec), on a new local port each time,
 # so a stopped one never holds the port of the next.

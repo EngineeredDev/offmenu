@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 
 import { tarGz } from "../../../cli/lib/static.ts";
-import { boxExec, NEEDS_IMAGE, runFetch, startBox, stopBox } from "./recorder.ts";
+import { boxExec, NEEDS_IMAGE, removeWork, runFetch, startBox, stopBox } from "./recorder.ts";
 import { certificates, haveOpenssl } from "./tls.ts";
 
 const IMAGE = process.env.OFFMENU_STATIC_BASE_IMAGE ?? "offmenu-static-base:test";
@@ -26,7 +26,7 @@ const haveImage =
   spawnSync("docker", ["version"], { encoding: "utf8" }).status === 0 && spawnSync("docker", ["image", "inspect", IMAGE], { encoding: "utf8" }).status === 0;
 const SKIP = { skip: (!haveImage ? `${IMAGE} not built` : !haveOpenssl && "no openssl on this machine") as boolean, timeout: 240_000 };
 const work = mkdtempSync(join(tmpdir(), "offmenu-fetch-limits-"));
-afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+afterAll(() => removeWork(work));
 const CERTS = haveImage && haveOpenssl ? certificates(work) : null;
 const BUCKET = "offmenu-static-test";
 const sha256 = (b: Buffer) => createHash("sha256").update(b).digest("hex");

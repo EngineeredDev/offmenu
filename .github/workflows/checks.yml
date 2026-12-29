@@ -1,0 +1,68 @@
+# Checks for every pull request and for main: types, lint, format and all tests. No secrets, a read-only
+# token, no cloud. A pull request from a fork runs its own code here, so this file must stay that way.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  static:
+    name: types, lint, format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm run format:check
+        if: ${{ !cancelled() }}
+
+  test:
+    name: tests ${{ matrix.part }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+        with:
+          version: 2026.12.21
+      - run: npm ci --no-audit --no-fund
+      - name: Install actionlint
+        run: |
+          mise install actionlint@1.7.12
+          mise bin-paths actionlint@1.7.12 >> "$GITHUB_PATH"
+      # Two names: the one most tests use, and the one of the example configuration.
+      - name: Build the static image the tests run
+        run: >-
+          docker build --tag offmenu-static-base:test
+          --tag us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-base:nginx-1.30.6-2
+          platform/static-base
+      - name: Run the tests
+        run: npx vitest run --shard=${{ matrix.part }}/4 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/tests.json"
+      # A test skips itself when a tool it needs is missing. Here every tool is present, so a skip is a fault.
+      - name: No test was skipped
+        run: |
+          jq -r '.testResults[].assertionResults[] | select(.status != "passed") | "\(.status): \(.fullName)"' "$RUNNER_TEMP/tests.json"
+          jq -e '.numTotalTests > 0 and .numPassedTests == .numTotalTests' "$RUNNER_TEMP/tests.json"

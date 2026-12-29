@@ -41,7 +41,7 @@ CURL_IMAGE=docker.io/curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab34
 
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --context "$CTX" "$@"); }
 helm() { (cd "$repo_root" && mise exec -- helm --kubeconfig "$KUBECONFIG" "$@"); }
 node_() { (cd "$repo_root" && REPO="$repo_root" mise exec -- node "$@"); }
