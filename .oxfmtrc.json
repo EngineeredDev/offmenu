@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 160,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "ignorePatterns": [
+    "node_modules/**",
+    "coverage/**",
+    ".claude/**",
+    "apps/**",
+    "infra/terraform/**",
+    "platform/**/*.yaml",
+    "generator/testdata/**",
+    "**/testdata/**",
+    "**/fixtures/**",
+    "**/golden/**"
+  ]
+}

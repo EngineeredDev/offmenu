@@ -1,0 +1,14 @@
+# The SQLite sample: platform/sqlite/test/notes, open to the group team-a only.
+#   mise exec -- node cli/offmenu.ts deploy notes --context platform/sqlite/test/notes
+name: notes
+description: A sample notes API with SQLite.
+owner: alice@example.com
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - team-a
+database: sqlite

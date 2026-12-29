@@ -1,0 +1,6 @@
+# A per-app overlay is this file with one line changed. It lives in apps/<name>/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: example-app
+resources:
+  - ../base

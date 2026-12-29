@@ -1,0 +1,88 @@
+{
+  "profile": "local",
+  "admins": { "groups": ["offmenu-admins"] },
+  "domain": "offmenu.localhost",
+  "annotationPrefix": "offmenu.localhost/",
+  "gatewayParentRef": {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "offmenu",
+    "namespace": "envoy-gateway-system",
+    "sectionName": "http"
+  },
+  "jwt": {
+    "provider": "twingate-gat",
+    "issuer": "offmenu-local",
+    "audience": "offmenu-local",
+    "tokenHeader": "X-Twingate-GAT",
+    "jwksUri": "http://standin.offmenu-identity.svc.cluster.local/jwks.json",
+    "cacheDuration": "300s",
+    "failedRefetchDuration": "30s",
+    "userHeader": "X-User"
+  },
+  "registry": "registry.offmenu.localhost/offmenu",
+  "staticBaseImage": "registry.offmenu.localhost/offmenu/static-base@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "staticBaseImageIsPlaceholder": true,
+  "operatorMode": false,
+  "flux": { "layout": "per-app" },
+  "forwardedProto": "http",
+  "storage": {
+    "endpoint": "http://storage.offmenu-storage.svc.cluster.local:4443",
+    "credentials": "none"
+  },
+  "s3": {
+    "region": "us-east-1",
+    "bucketSuffix": "offmenu-local",
+    "pathStyle": true
+  },
+  "local": {
+    "port": 80,
+    "registryPort": 5001
+  },
+  "dnsForwarder": {
+    "enabled": false,
+    "namespace": "offmenu-dns",
+    "clusterIP": "10.96.0.53"
+  },
+  "static": {
+    "image": "registry.offmenu.localhost/offmenu/static-base@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "imageIsPlaceholder": true
+  },
+  "sqlite": {
+    "litestreamImage": "registry.offmenu.localhost/offmenu/litestream@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "tier1": {
+    "proxyImage": "docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
+  },
+  "cluster": {
+    "name": "offmenu-local",
+    "context": "kind-offmenu-local",
+    "stateDir": "~/.local/state/offmenu-local",
+    "nodeRange": "192.0.2.0/24",
+    "podRange": "10.244.0.0/16",
+    "serviceRange": "10.96.0.0/16",
+    "apiServer": "192.0.2.2",
+    "apiServerPort": 6443,
+    "kubeDns": "10.96.0.10"
+  },
+  "manifests": {
+    "repository": "local/none",
+    "repositoryId": "1",
+    "branch": "main",
+    "codeOwners": ["local"],
+    "ownerEmailDomain": "example.com",
+    "githubUsers": [{ "id": "1", "login": "local", "email": "local@example.com" }]
+  },
+  "github": {
+    "workloadIdentityPool": "offmenu-none",
+    "deployBranch": "main"
+  },
+  "reaper": {
+    "realActionsFrom": "2030-01-01T00:00:00.000Z"
+  },
+  "snapshots": {
+    "driver": "none",
+    "archiveClass": "none",
+    "backupClass": "none"
+  }
+}

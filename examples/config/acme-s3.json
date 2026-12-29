@@ -1,0 +1,105 @@
+{
+  "example": true,
+  "profile": "cloud",
+  "providers": {
+    "storage": "s3",
+    "secrets": "none",
+    "registry": "oci"
+  },
+  "domain": "apps.acme.internal",
+  "annotationPrefix": "offmenu.acme.example/",
+  "gatewayParentRef": {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "offmenu",
+    "namespace": "envoy-gateway-system",
+    "sectionName": "http"
+  },
+  "jwt": {
+    "provider": "acme-gateway-token",
+    "issuer": "twingate",
+    "audience": "acme",
+    "tokenHeader": "X-Acme-Gateway-Token",
+    "jwksUri": "https://acme.twingate.acme.example/api/v1/jwk/ec",
+    "cacheDuration": "300s",
+    "failedRefetchDuration": "30s",
+    "userHeader": "X-User"
+  },
+  "registry": "registry.acme.example/offmenu",
+  "staticBaseImage": "registry.acme.example/offmenu/static-base@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "staticBaseImageIsPlaceholder": true,
+  "twingate": {
+    "namespace": "acme-access",
+    "gatewayRef": { "name": "gateway", "namespace": "acme-access" },
+    "wildcardResourceRef": { "name": "acme-apps", "namespace": "acme-access" },
+    "downstream": { "port": 443, "tlsMode": "TLS13" },
+    "upstream": { "port": 80, "tlsMode": "NONE" },
+    "tenantHost": "twingate.acme.example",
+    "network": "acme",
+    "remoteNetwork": "acme-tools-cluster",
+    "gatewayCertificateAuthority": "acme-tools-ca",
+    "platformGroup": "Tools Users"
+  },
+  "operatorMode": false,
+  "forwardedProto": "https",
+  "storage": {
+    "endpoint": "https://s3.us-east-1.amazonaws.com",
+    "credentials": "web-identity"
+  },
+  "s3": {
+    "region": "us-east-1",
+    "bucketSuffix": "acme",
+    "pathStyle": false,
+    "stsEndpoint": "https://sts.us-east-1.amazonaws.com",
+    "roleArnPrefix": "arn:aws:iam::111122223333:role/offmenu-"
+  },
+  "dnsForwarder": {
+    "enabled": true,
+    "namespace": "offmenu-dns",
+    "clusterIP": "10.96.0.53"
+  },
+  "static": {
+    "image": "registry.acme.example/offmenu/static-base@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "imageIsPlaceholder": true
+  },
+  "sqlite": {
+    "litestreamImage": "registry.acme.example/offmenu/litestream@sha256:0ba1cdbb2d0be8876e27b1e646dc031309b7e3928e0ed91503ebaa73ff7e2c5d"
+  },
+  "tier1": {
+    "proxyImage": "docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
+  },
+  "cluster": {
+    "name": "acme-tools",
+    "context": "acme-tools",
+    "stateDir": "~/.config/acme-tools",
+    "nodeRange": "10.80.0.0/22",
+    "podRange": "10.88.0.0/17",
+    "serviceRange": "10.96.0.0/20",
+    "apiServer": "10.80.0.2",
+    "apiServerPort": 443,
+    "kubeDns": "10.96.0.10"
+  },
+  "manifests": {
+    "repository": "acme-tools/manifests",
+    "repositoryId": "987654321",
+    "branch": "main",
+    "codeOwners": ["acme-platform-lead", "acme-security"],
+    "ownerEmailDomain": "acme.example",
+    "githubUsers": [
+      { "id": "4000001", "login": "acme-platform-lead", "email": "pat.lead@acme.example" },
+      { "id": "4000002", "login": "acme-dev", "email": "sam.dev@acme.example" }
+    ]
+  },
+  "github": {
+    "workloadIdentityPool": "offmenu-acme-github",
+    "deployBranch": "main"
+  },
+  "reaper": {
+    "realActionsFrom": "2030-01-01T00:00:00.000Z"
+  },
+  "snapshots": {
+    "driver": "ebs.csi.aws.com",
+    "archiveClass": "acme-archive",
+    "backupClass": "acme-daily"
+  }
+}

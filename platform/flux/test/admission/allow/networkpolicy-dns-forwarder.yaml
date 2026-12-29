@@ -1,0 +1,50 @@
+# op: apply
+# needs: static-test
+# expect: allow
+# why: allow-dns-egress as generated with dnsForwarder on: port 53 to the forwarder's pods
+{
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "NetworkPolicy",
+  "metadata": {
+    "labels": {
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "allow-dns-egress",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "egress": [
+      {
+        "ports": [
+          {
+            "port": 53,
+            "protocol": "UDP"
+          },
+          {
+            "port": 53,
+            "protocol": "TCP"
+          }
+        ],
+        "to": [
+          {
+            "namespaceSelector": {
+              "matchLabels": {
+                "kubernetes.io/metadata.name": "offmenu-dns"
+              }
+            },
+            "podSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "offmenu-dns"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "podSelector": {},
+    "policyTypes": [
+      "Egress"
+    ]
+  }
+}

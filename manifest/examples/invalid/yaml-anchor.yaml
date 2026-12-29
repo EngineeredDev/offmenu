@@ -1,0 +1,12 @@
+# Breaks one rule: A YAML anchor (outside the YAML subset).
+name: yaml-anchor
+description: Example manifest that breaks exactly one rule.
+owner: &me jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

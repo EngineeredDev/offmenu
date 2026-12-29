@@ -1,0 +1,16 @@
+    # Flux's ownership labels (kustomize-controller sets them on every object it applies).
+    - name: oldOwned
+      expression: >-
+        oldObject != null && has(oldObject.metadata.labels) &&
+        oldObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-apps' &&
+        oldObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system'
+    - name: newOwned
+      expression: >-
+        variables.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-apps' &&
+        variables.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system'
+    - name: nsOwned
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-apps' &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system' &&
+        namespaceObject.metadata.labels[?'app.kubernetes.io/part-of'].orValue('') == 'offmenu'

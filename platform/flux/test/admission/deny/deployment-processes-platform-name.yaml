@@ -1,0 +1,534 @@
+# op: create
+# needs: static-test
+# expect: [litestream]
+# why: A process container named like a platform container (envoy)
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "static-test-dryrun",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "replicas": 1,
+    "revisionHistoryLimit": 3,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "static-test"
+      }
+    },
+    "strategy": {
+      "type": "Recreate"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "static-test",
+          "app.kubernetes.io/part-of": "offmenu"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "command": [
+              "./bin/start.sh",
+              "web"
+            ],
+            "env": [
+              {
+                "name": "DATABASE_URL",
+                "value": "postgresql://app@127.0.0.1:5432/app"
+              },
+              {
+                "name": "REDIS_URL",
+                "value": "redis://127.0.0.1:6379/0"
+              },
+              {
+                "name": "AMQP_URL",
+                "value": "amqp://guest:guest@127.0.0.1:5672"
+              },
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "SERVER_URL",
+                "value": "https://static-test.offmenu.int"
+              }
+            ],
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "web",
+            "ports": [
+              {
+                "containerPort": 8080,
+                "name": "http"
+              }
+            ],
+            "readinessProbe": {
+              "periodSeconds": 5,
+              "tcpSocket": {
+                "port": "http"
+              }
+            },
+            "resources": {
+              "limits": {
+                "cpu": "1",
+                "ephemeral-storage": "1Gi",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "250m",
+                "ephemeral-storage": "200Mi",
+                "memory": "512Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              }
+            ]
+          },
+          {
+            "command": [
+              "./bin/start.sh",
+              "jobs"
+            ],
+            "env": [
+              {
+                "name": "DATABASE_URL",
+                "value": "postgresql://app@127.0.0.1:5432/app"
+              },
+              {
+                "name": "REDIS_URL",
+                "value": "redis://127.0.0.1:6379/0"
+              },
+              {
+                "name": "AMQP_URL",
+                "value": "amqp://guest:guest@127.0.0.1:5672"
+              },
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "SERVER_URL",
+                "value": "https://static-test.offmenu.int"
+              }
+            ],
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "envoy",
+            "resources": {
+              "limits": {
+                "cpu": "1",
+                "ephemeral-storage": "1Gi",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "250m",
+                "ephemeral-storage": "200Mi",
+                "memory": "512Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/tmp",
+                "name": "tmp-envoy"
+              }
+            ]
+          }
+        ],
+        "dnsConfig": {
+          "nameservers": [
+            "10.22.0.53"
+          ],
+          "options": [
+            {
+              "name": "ndots",
+              "value": "5"
+            }
+          ],
+          "searches": [
+            "static-test.svc.cluster.local",
+            "svc.cluster.local",
+            "cluster.local"
+          ]
+        },
+        "dnsPolicy": "None",
+        "enableServiceLinks": false,
+        "initContainers": [
+          {
+            "args": [
+              "18"
+            ],
+            "command": [
+              "/bin/sh",
+              "-c",
+              "set -eu\nMAJOR=$1\nBASE=/var/lib/offmenu/postgres\nfor v in \"$BASE\"/*/PG_VERSION; do\n  [ -f \"$v\" ] || continue\n  other=$(basename \"$(dirname \"$v\")\")\n  [ \"$other\" = \"$MAJOR\" ] && continue\n  if [ -s \"$PGDATA/PG_VERSION\" ] && [ -f \"$BASE/upgrade-$other-to-$MAJOR/done\" ]; then continue; fi\n  echo \"offmenu-postgres: $BASE/$other holds the data of Postgres $other and this pod runs Postgres $MAJOR without a finished upgrade from it. Refusing to start: run the platform's upgrade or rollback.\" >&2\n  exit 1\ndone\nexec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c port=5432 -c shared_buffers=32MB -c max_connections=20 -c max_wal_size=256MB -c min_wal_size=32MB",
+              "offmenu-postgres"
+            ],
+            "env": [
+              {
+                "name": "PGDATA",
+                "value": "/var/lib/offmenu/postgres/18"
+              },
+              {
+                "name": "POSTGRES_USER",
+                "value": "app"
+              },
+              {
+                "name": "POSTGRES_DB",
+                "value": "app"
+              },
+              {
+                "name": "POSTGRES_HOST_AUTH_METHOD",
+                "value": "trust"
+              }
+            ],
+            "image": "docker.io/library/postgres:18.7-alpine@sha256:75dcac3dfb1cd01ca3536910bbc84128759362f8b118bf8c55b38a94f68f3b73",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "postgres",
+            "resources": {
+              "limits": {
+                "cpu": "250m",
+                "ephemeral-storage": "128Mi",
+                "memory": "192Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "ephemeral-storage": "32Mi",
+                "memory": "96Mi"
+              }
+            },
+            "restartPolicy": "Always",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "pg_isready",
+                  "-q",
+                  "-h",
+                  "127.0.0.1",
+                  "-p",
+                  "5432",
+                  "-U",
+                  "app",
+                  "-d",
+                  "app"
+                ]
+              },
+              "failureThreshold": 150,
+              "periodSeconds": 2,
+              "timeoutSeconds": 5
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/var/lib/offmenu",
+                "name": "data"
+              },
+              {
+                "mountPath": "/var/run/postgresql",
+                "name": "postgres-run"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "postgres-tmp"
+              }
+            ]
+          },
+          {
+            "command": [
+              "/bin/sh",
+              "-c",
+              "set -eu\nmkdir -p /var/lib/offmenu/redis\nexec redis-server --bind 127.0.0.1 --port 6379 --protected-mode yes --dir /var/lib/offmenu/redis --appendonly yes --appendfsync everysec --maxmemory 64mb --enable-protected-configs no --enable-debug-command no --enable-module-command no",
+              "offmenu-redis"
+            ],
+            "image": "docker.io/library/redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "redis",
+            "resources": {
+              "limits": {
+                "cpu": "50m",
+                "ephemeral-storage": "128Mi",
+                "memory": "96Mi"
+              },
+              "requests": {
+                "cpu": "25m",
+                "ephemeral-storage": "32Mi",
+                "memory": "32Mi"
+              }
+            },
+            "restartPolicy": "Always",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "-c",
+                  "redis-cli -h 127.0.0.1 -p 6379 ping | grep -qx PONG"
+                ]
+              },
+              "failureThreshold": 150,
+              "periodSeconds": 2,
+              "timeoutSeconds": 5
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/var/lib/offmenu",
+                "name": "data"
+              }
+            ]
+          },
+          {
+            "command": [
+              "/bin/sh",
+              "-c",
+              "set -eu\nmkdir -p \"$HOME\"\necho '[].' >\"$RABBITMQ_ENABLED_PLUGINS_FILE\"\nexec docker-entrypoint.sh rabbitmq-server",
+              "offmenu-rabbitmq"
+            ],
+            "env": [
+              {
+                "name": "HOME",
+                "value": "/var/lib/offmenu/rabbitmq"
+              },
+              {
+                "name": "RABBITMQ_MNESIA_BASE",
+                "value": "/var/lib/offmenu/rabbitmq/mnesia"
+              },
+              {
+                "name": "RABBITMQ_ENABLED_PLUGINS_FILE",
+                "value": "/var/lib/offmenu/rabbitmq/enabled_plugins"
+              },
+              {
+                "name": "RABBITMQ_NODENAME",
+                "value": "rabbit@localhost"
+              },
+              {
+                "name": "RABBITMQ_LOGS",
+                "value": "-"
+              },
+              {
+                "name": "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS",
+                "value": "-rabbit tcp_listeners [{\"127.0.0.1\",5672}] -rabbit loopback_users [<<\"guest\">>] -kernel inet_dist_use_interface {127,0,0,1}"
+              },
+              {
+                "name": "ERL_EPMD_ADDRESS",
+                "value": "127.0.0.1"
+              },
+              {
+                "name": "ERL_CRASH_DUMP",
+                "value": "/tmp/erl_crash.dump"
+              }
+            ],
+            "image": "docker.io/library/rabbitmq:4.2.9-alpine@sha256:cd4f5c5bb4ffe530dba84770a8d139b8518470cdd385fec9cf014ebfff6bb009",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "rabbitmq",
+            "resources": {
+              "limits": {
+                "cpu": "200m",
+                "ephemeral-storage": "128Mi",
+                "memory": "320Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "ephemeral-storage": "32Mi",
+                "memory": "160Mi"
+              }
+            },
+            "restartPolicy": "Always",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "nc",
+                  "-z",
+                  "127.0.0.1",
+                  "5672"
+                ]
+              },
+              "failureThreshold": 150,
+              "periodSeconds": 2,
+              "timeoutSeconds": 5
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/var/lib/offmenu",
+                "name": "data"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "rabbitmq-tmp"
+              }
+            ]
+          },
+          {
+            "command": [
+              "./bin/migrate.sh"
+            ],
+            "env": [
+              {
+                "name": "DATABASE_URL",
+                "value": "postgresql://app@127.0.0.1:5432/app"
+              },
+              {
+                "name": "REDIS_URL",
+                "value": "redis://127.0.0.1:6379/0"
+              },
+              {
+                "name": "AMQP_URL",
+                "value": "amqp://guest:guest@127.0.0.1:5672"
+              },
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "SERVER_URL",
+                "value": "https://static-test.offmenu.int"
+              }
+            ],
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "release",
+            "resources": {
+              "limits": {
+                "cpu": "1",
+                "ephemeral-storage": "1Gi",
+                "memory": "1Gi"
+              },
+              "requests": {
+                "cpu": "250m",
+                "ephemeral-storage": "200Mi",
+                "memory": "512Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/tmp",
+                "name": "tmp-release"
+              }
+            ]
+          }
+        ],
+        "securityContext": {
+          "fsGroup": 10001,
+          "fsGroupChangePolicy": "OnRootMismatch",
+          "runAsGroup": 10001,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 60,
+        "volumes": [
+          {
+            "emptyDir": {
+              "sizeLimit": "128Mi"
+            },
+            "name": "tmp"
+          },
+          {
+            "name": "data",
+            "persistentVolumeClaim": {
+              "claimName": "data"
+            }
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "1Mi"
+            },
+            "name": "postgres-run"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "64Mi"
+            },
+            "name": "postgres-tmp"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "64Mi"
+            },
+            "name": "rabbitmq-tmp"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "128Mi"
+            },
+            "name": "tmp-envoy"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "128Mi"
+            },
+            "name": "tmp-release"
+          }
+        ]
+      }
+    }
+  }
+}

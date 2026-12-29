@@ -1,0 +1,9 @@
+# headers: traefik/whoami answers every request with the request it received, its headers included.
+# It keeps nothing and holds no secret: tier 0, no data. It listens on 8080, as any non-root user.
+tier: 0
+type: container
+port: 8080
+env:
+  WHOAMI_PORT_NUMBER: '8080'
+  WHOAMI_NAME: '{{param.greeting}}'
+resources: small

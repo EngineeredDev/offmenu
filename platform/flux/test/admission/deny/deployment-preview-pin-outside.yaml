@@ -1,0 +1,237 @@
+# op: apply
+# needs: static-test
+# expect: [static]
+# why: a pin on an app's fetcher (only a preview serves a fixed site)
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/asleep-since": "2026-12-02T10:00:00.000Z",
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes-pv1",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "static-test",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "revisionHistoryLimit": 3,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "static-test"
+      }
+    },
+    "strategy": {
+      "rollingUpdate": {
+        "maxSurge": 1,
+        "maxUnavailable": 0
+      },
+      "type": "RollingUpdate"
+    },
+    "template": {
+      "metadata": {
+        "annotations": {
+          "offmenu.dev/gcp-credentials": "{\"audience\":\"identitynamespace:not-a-google-project.svc.id.goog:https://container.googleapis.com/v1/projects/not-a-google-project/locations/us-central1-a/clusters/offmenu\",\"credential_source\":{\"file\":\"/var/run/offmenu/gcp/token\"},\"subject_token_type\":\"urn:ietf:params:oauth:token-type:jwt\",\"token_url\":\"https://sts.googleapis.com/v1/token\",\"type\":\"external_account\"}"
+        },
+        "labels": {
+          "app.kubernetes.io/name": "static-test",
+          "app.kubernetes.io/part-of": "offmenu"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-base@sha256:6ed56a7d86e52941de38089e8cec12bda2e3c1da970327f5bf29ef44896e4b55",
+            "imagePullPolicy": "IfNotPresent",
+            "livenessProbe": {
+              "failureThreshold": 3,
+              "httpGet": {
+                "path": "/livez",
+                "port": "http"
+              },
+              "periodSeconds": 20
+            },
+            "name": "web",
+            "ports": [
+              {
+                "containerPort": 8080,
+                "name": "http"
+              }
+            ],
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/healthz",
+                "port": "http"
+              },
+              "periodSeconds": 5
+            },
+            "resources": {
+              "limits": {
+                "cpu": "500m",
+                "ephemeral-storage": "1Gi",
+                "memory": "256Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "ephemeral-storage": "100Mi",
+                "memory": "128Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              },
+              {
+                "mountPath": "/site",
+                "name": "site",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "dnsConfig": {
+          "nameservers": [
+            "10.22.0.53"
+          ],
+          "options": [
+            {
+              "name": "ndots",
+              "value": "5"
+            }
+          ],
+          "searches": [
+            "static-test.svc.cluster.local",
+            "svc.cluster.local",
+            "cluster.local"
+          ]
+        },
+        "dnsPolicy": "None",
+        "enableServiceLinks": false,
+        "initContainers": [
+          {
+            "args": [
+              "offmenu-static-not-a-google-project",
+              "static-test",
+              "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            ],
+            "command": [
+              "/usr/local/bin/offmenu-fetch"
+            ],
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-base@sha256:6ed56a7d86e52941de38089e8cec12bda2e3c1da970327f5bf29ef44896e4b55",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "fetch",
+            "resources": {
+              "limits": {
+                "cpu": "100m",
+                "ephemeral-storage": "1Gi",
+                "memory": "64Mi"
+              },
+              "requests": {
+                "cpu": "10m",
+                "ephemeral-storage": "64Mi",
+                "memory": "32Mi"
+              }
+            },
+            "restartPolicy": "Always",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/site",
+                "name": "site"
+              },
+              {
+                "mountPath": "/var/run/offmenu/gcp",
+                "name": "gcp",
+                "readOnly": true
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "fetch-tmp"
+              }
+            ]
+          }
+        ],
+        "securityContext": {
+          "runAsGroup": 10001,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "serviceAccountName": "fetcher",
+        "terminationGracePeriodSeconds": 10,
+        "volumes": [
+          {
+            "emptyDir": {
+              "sizeLimit": "32Mi"
+            },
+            "name": "tmp"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "640Mi"
+            },
+            "name": "site"
+          },
+          {
+            "name": "gcp",
+            "projected": {
+              "sources": [
+                {
+                  "serviceAccountToken": {
+                    "audience": "not-a-google-project.svc.id.goog",
+                    "expirationSeconds": 3600,
+                    "path": "token"
+                  }
+                },
+                {
+                  "downwardAPI": {
+                    "items": [
+                      {
+                        "fieldRef": {
+                          "fieldPath": "metadata.annotations['offmenu.dev/gcp-credentials']"
+                        },
+                        "path": "credentials.json"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "16Mi"
+            },
+            "name": "fetch-tmp"
+          }
+        ]
+      }
+    }
+  }
+}

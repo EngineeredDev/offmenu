@@ -1,0 +1,12 @@
+# Acceptance: a throwaway static app,
+# archived, given its final notice and deleted. The site is platform/static-base/test-site.
+# Registered in the manifest repository only for the acceptance run; removed afterwards.
+name: throwaway-gone
+description: Throwaway test app for the reaper; archived and deleted.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

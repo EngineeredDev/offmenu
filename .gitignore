@@ -1,0 +1,15 @@
+.env
+
+# Terraform. .terraform.lock.hcl is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+tfplan
+*.plan
+crash.log
+crash.*.log
+
+node_modules/
+coverage/

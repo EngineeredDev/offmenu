@@ -1,0 +1,4 @@
+# The image needs only nginx.conf and the fetcher (the Dockerfile is read separately).
+*
+!nginx.conf
+!offmenu-fetch

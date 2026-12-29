@@ -1,0 +1,635 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "offmenu app manifest",
+  "description": "One file per app, apps/<name>.yaml. Closed: every object rejects fields it does not list. Nothing here names an image, namespace, host, Twingate id or Kubernetes field; the platform derives those from name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "description", "owner", "tier", "source", "type"],
+  "properties": {
+    "name": { "$ref": "#/$defs/appName" },
+    "description": {
+      "description": "What the app does, in one line of 1 to 200 characters, shown in the portal.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^\\S(.*\\S)?$",
+      "allOf": [
+        {
+          "description": "The description must not contain control or invisible characters.",
+          "not": {
+            "type": "string",
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]"
+          }
+        }
+      ]
+    },
+    "owner": { "$ref": "#/$defs/email" },
+    "coOwner": { "$ref": "#/$defs/email" },
+    "tier": {
+      "description": "Data tier. 0: internal, non-sensitive data, self-serve. 1: holds a credential to an internal system: its secrets are fetched from Secret Manager into memory, it reaches only the hosts in egress through its own forward proxy, and every change to it needs a code owner's review. Tier 2 (staging or dev backends) is designed, not built.",
+      "type": "integer",
+      "enum": [0, 1]
+    },
+    "source": {
+      "description": "Where deploys come from: exactly one of githubRepositoryId or laptop: true.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "githubRepositoryId": {
+          "description": "GitHub's numeric repository ID as a quoted string, for example \"123456789\" (gh api repos/OWNER/REPO --jq .id). It does not change on rename or transfer; deploy trust is pinned to it.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "laptop": {
+          "description": "Deploys come from a laptop with the developer's own Google identity (offmenu deploy).",
+          "const": true
+        }
+      }
+    },
+    "type": {
+      "description": "static: files served by the platform's static base image, no port. container: the app's own image, which must state port.",
+      "type": "string",
+      "enum": ["static", "container"]
+    },
+    "kind": {
+      "description": "web: served at https://<name>.{domain} and needs access. worker: no route, no port, no access.",
+      "type": "string",
+      "enum": ["web", "worker"],
+      "default": "web"
+    },
+    "port": {
+      "description": "The port a container web app listens on: an unprivileged port, 1024 to 65535.",
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535
+    },
+    "command": {
+      "description": "Container apps: the command the app container runs, replacing the image's ENTRYPOINT and CMD, as a list of 1 to 32 strings (the program, then its arguments, no shell unless you name one). Without it the image's own ENTRYPOINT and CMD run.",
+      "$ref": "#/$defs/command"
+    },
+    "processes": {
+      "description": "Container apps: 1 to 3 more processes of the same image in the same pod, by name, for example a queue worker beside the web server. Each is its own container with its own command and size (resources, default small), the app's environment, secrets and services, no port and no route. A name is 1 to 20 lower-case letters, digits and single hyphens, starting with a letter; the app container's own name (web, or worker for kind: worker), release and the platform's container names (secrets, fetch, litestream, backup-check, restore, postgres, redis, rabbitmq, envoy) are reserved.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 3,
+      "patternProperties": {
+        "^(?=.{1,20}$)[a-z][a-z0-9]*(-[a-z0-9]+)*$": { "$ref": "#/$defs/process" }
+      }
+    },
+    "release": {
+      "description": "Container apps: a command run once at every start of the app's pod, before its processes start and after its services answer, for example a database migration. It runs in the app's image with the app's environment, secrets and size. If it fails, the pod does not start and Kubernetes retries it. It must be safe to run again (idempotent).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": { "$ref": "#/$defs/command" }
+      }
+    },
+    "env": {
+      "description": "Container apps: plain, non-secret environment variables for every process of the app, 1 to 50, NAME: value (a quoted string, '' for empty). A name is an upper-case letter, then upper-case letters, digits or _, at most 64. Not allowed: names the platform sets (DATABASE_URL, REDIS_URL, AMQP_URL, the proxy variables, OFFMENU_*, GOOGLE_*, KUBERNETES_*), names that look like secrets (containing SECRET, PASSWORD, PASSWD, TOKEN, PRIVATE, CREDENTIAL, ACCESS_KEY, API_KEY, APIKEY, or ending in _KEY), a name also listed in secrets, and values that look like secrets (a PEM block, a URL with a password, a long unbroken token). A secret belongs in secrets.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 50,
+      "patternProperties": {
+        "^[A-Z][A-Z0-9_]{0,63}$": { "$ref": "#/$defs/envValue" }
+      }
+    },
+    "access": {
+      "description": "Who may open a web app: everyone: true, or groups, users and/or serviceAccounts.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "everyone": {
+          "description": "true lets in any valid Twingate token for the platform, that is anyone a group grants on *.{domain}, and every Twingate service account granted *.{domain}. To restrict access, remove everyone and list groups or users.",
+          "const": true
+        },
+        "groups": {
+          "description": "Twingate group names allowed in, 1 to 20, no repeats.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/groupName" }
+        },
+        "users": {
+          "description": "Email addresses allowed in, 1 to 50, no repeats. Matched exactly against the token's user.username.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/email" }
+        },
+        "serviceAccounts": {
+          "description": "Service account IDs allowed in (for example a CI job), 1 to 5, no repeats. Matched against the token claim the identity provider names. With Twingate, each account also needs its own grant on *.{domain} (infra/scripts/twingate/service-account.ts). Adding or changing one needs a code owner's review.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/serviceAccountId" }
+        }
+      },
+      "if": { "required": ["everyone"] },
+      "then": {
+        "description": "everyone: true cannot be combined with groups, users or serviceAccounts.",
+        "maxProperties": 1
+      }
+    },
+    "identity": {
+      "description": "Web apps: more of the visitor's verified Twingate identity as request headers, beside X-User (user.username, always sent). id: true sends user.id in X-User-Id; groups: true sends user.groups in X-User-Groups (base64 of a JSON array of group names; only the groups that grant *.{domain}). Envoy removes any client-sent copy of these headers. Adding groups needs a code owner's review.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "id": {
+          "description": "true: the visitor's Twingate user ID (user.id, an opaque stable identifier) in X-User-Id.",
+          "const": true
+        },
+        "groups": {
+          "description": "true: the visitor's Twingate group names (user.groups) in X-User-Groups, base64 of a JSON array.",
+          "const": true
+        }
+      }
+    },
+    "database": {
+      "description": "none, or sqlite (a volume with continuous backup; the platform injects DATABASE_URL). For Postgres, Redis or RabbitMQ use services.",
+      "type": "string",
+      "enum": ["none", "sqlite"],
+      "default": "none"
+    },
+    "services": {
+      "description": "Backing services that run beside the app in its own pod, each by its major version only, for example postgres: 18. The platform pins each major's image, keeps their data on the app's volume, snapshots it daily and injects DATABASE_URL (postgres), REDIS_URL (redis) and AMQP_URL (rabbitmq), all on 127.0.0.1. One to three of postgres, redis, rabbitmq. The majors are the platform catalog's (manifest/services.json).",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "postgres": { "description": "The Postgres major version: 17 or 18.", "type": "integer", "enum": [17, 18] },
+        "redis": { "description": "The Redis major version: 7 or 8.", "type": "integer", "enum": [7, 8] },
+        "rabbitmq": { "description": "The RabbitMQ major version: 4.", "type": "integer", "enum": [4] }
+      }
+    },
+    "resources": {
+      "description": "small: requests 50m CPU, 128Mi memory, 100Mi disk; limits 500m CPU, 256Mi memory, 1Gi disk. medium: requests 250m CPU, 512Mi memory, 200Mi disk; limits 1 CPU, 1Gi memory, 1Gi disk.",
+      "type": "string",
+      "enum": ["small", "medium"],
+      "default": "small"
+    },
+    "uses": {
+      "description": "Other apps this app may call inside the cluster, by name, up to 20, no repeats. Each must exist and be a web app.",
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/appName" },
+      "default": []
+    },
+    "renewedOn": {
+      "description": "Workers only: the day the owner last confirmed the worker is still needed, as YYYY-MM-DD (UTC). A worker is never visited, so the reaper counts its idle time from the later of this day and its last deploy; renew at least every 90 days by changing this date in a pull request.",
+      "type": "string",
+      "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "platform": {
+      "description": "Declared read-only access to platform data. Only the app named portal may declare it, and its manifest always needs a code owner's review. read lists what the app may read: apps (the index of every app: name, description, owners, access, sleep state), deploys (the deploy log's object names: time and digest of every deploy, never the deployer), visits (the last visit per app, never a visitor). visitorGroups: true passes the visitor's token groups to the app as X-User-Groups.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "read": {
+          "description": "Platform data the app may read, 1 to 3 of apps, deploys, visits, no repeats.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["apps", "deploys", "visits"] }
+        },
+        "visitorGroups": {
+          "description": "true: Envoy passes the token's user.groups (base64 of a JSON array of group names) to the app in X-User-Groups, as it passes user.username in X-User.",
+          "const": true
+        }
+      }
+    },
+    "llm": {
+      "description": "llm is reserved for tier 1 (LLM access through a credential broker, designed, not built). It is not accepted today.",
+      "not": {}
+    },
+    "mcp": {
+      "description": "mcp is reserved for tier 1 (MCP servers through a gateway such as Bifrost, designed, not built). It is not accepted today.",
+      "not": {}
+    },
+    "egress": {
+      "description": "Tier 1 only: the public hosts the app may reach, on port 443 only, through its own forward proxy (HTTPS_PROXY). Nothing else is reachable: no other host, no IP address, no TLS name (SNI) other than the host asked for.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hosts"],
+      "properties": {
+        "hosts": {
+          "description": "1 to 20 exact host names, lower case, no wildcard, no IP address, no port, no repeats, for example api.github.com.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/egressHost" }
+        }
+      }
+    },
+    "secrets": {
+      "description": "Tier 1 only: the names of the app's secrets, never their values. The owner sets each value outside the manifest (offmenu secret set); the app reads it from the file /var/run/offmenu/secrets/<NAME>, held in memory. 1 to 30 names, no repeats.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": {
+        "description": "A secret name: an upper-case letter, then upper-case letters, digits or _, at most 64 characters, for example GITHUB_TOKEN.",
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+      }
+    },
+    "secretsEnv": {
+      "description": "Tier 1 only, with secrets and command: true also gives each process its secrets as environment variables of the same names. A platform wrapper reads /var/run/offmenu/secrets/<NAME> at the start of each process, exports it and then runs the command; the value never enters the pod spec or the manifest. The image needs /bin/sh. The files stay as well.",
+      "const": true
+    },
+    "bucket": {
+      "description": "Tier 1 only: true gives the app its own private Cloud Storage bucket, offmenu-files-<name>-<project>, and a Google service account, offmenu-f-<name>, with object read and write on that bucket only. The bucket is private (no public access); an S3-compatible client reaches it at storage.googleapis.com with an HMAC key of that service account, which a person creates and stores as two of the app's secrets. List <bucket>.storage.googleapis.com in egress.hosts. Created by a reviewed Terraform plan (infra/scripts/tier1-apps.ts).",
+      "const": true
+    },
+    "previews": {
+      "description": "Pull requests and laptop deploys may run up to 5 previews of this app, each at https://<name>-pr-<n>.{domain} with this app's access, empty data and no secrets. Tier 0 web apps only; the name at most 16 characters. Turning it on needs a code owner's review; leaving it out turns previews off and removes every preview at the next publish.",
+      "const": true
+    }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["type"], "properties": { "type": { "const": "static" } } },
+      "then": {
+        "properties": {
+          "kind": {
+            "description": "A static app is always kind: web.",
+            "const": "web"
+          },
+          "port": {
+            "description": "A static app takes no port: the platform's static image chooses it.",
+            "not": {}
+          },
+          "database": {
+            "description": "A static app has no server code, so database must be none.",
+            "const": "none"
+          },
+          "services": {
+            "description": "A static app has no server code, so it takes no services.",
+            "not": {}
+          },
+          "uses": {
+            "description": "A static app has no server code, so uses must be empty.",
+            "maxItems": 0
+          },
+          "command": { "description": "A static app runs the platform's static image: it takes no command.", "not": {} },
+          "processes": { "description": "A static app runs the platform's static image: it takes no processes.", "not": {} },
+          "release": { "description": "A static app has no server code: it takes no release command.", "not": {} },
+          "env": { "description": "A static app has no server code: it takes no environment.", "not": {} }
+        }
+      }
+    },
+    {
+      "if": { "required": ["database"], "properties": { "database": { "const": "sqlite" } } },
+      "then": {
+        "properties": {
+          "processes": {
+            "description": "A sqlite app has one writer: it takes no processes. Use services: postgres for an app with several processes.",
+            "not": {}
+          },
+          "release": {
+            "description": "A sqlite app takes no release command: its pod already runs the Litestream restore before the app.",
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["secretsEnv"] },
+      "then": {
+        "description": "secretsEnv needs secrets (what to export) and command (what to run after the export).",
+        "required": ["secrets", "command"]
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "worker" } } },
+      "then": {
+        "properties": {
+          "access": {
+            "description": "A worker has no route, so it takes no access block.",
+            "not": {}
+          },
+          "port": {
+            "description": "A worker has no route, so it takes no port.",
+            "not": {}
+          },
+          "identity": {
+            "description": "A worker has no route and no visitors, so it takes no identity block.",
+            "not": {}
+          }
+        }
+      },
+      "else": {
+        "description": "A web app must declare who may open it.",
+        "required": ["access"],
+        "properties": {
+          "renewedOn": {
+            "description": "Only a worker takes renewedOn: a web app's visits show that it is used.",
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["type"],
+        "properties": { "type": { "const": "container" }, "kind": { "const": "web" } }
+      },
+      "then": {
+        "description": "A container web app must state the port it listens on (1024 to 65535).",
+        "required": ["port"]
+      }
+    },
+    {
+      "if": { "required": ["name"], "properties": { "name": { "const": "portal" } } },
+      "else": {
+        "properties": {
+          "platform": {
+            "description": "Only the app named portal may declare platform access: it reads data about every app, so its manifest always needs a code owner's review.",
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["platform"] },
+      "then": {
+        "properties": {
+          "type": {
+            "description": "An app with platform access is a container app: its own code reads the data.",
+            "const": "container"
+          },
+          "kind": {
+            "description": "An app with platform access is a web app.",
+            "const": "web"
+          },
+          "database": {
+            "description": "An app with platform access has no database: the pod has one Google identity, the platform reader's.",
+            "const": "none"
+          },
+          "services": {
+            "description": "An app with platform access takes no services: the platform reader's pod has no init containers.",
+            "not": {}
+          },
+          "processes": {
+            "description": "An app with platform access takes no processes: only its one app container holds the reader's credentials.",
+            "not": {}
+          },
+          "release": {
+            "description": "An app with platform access takes no release command: the platform reader's pod has no init containers.",
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["platform"], "properties": { "platform": { "required": ["visitorGroups"] } } },
+      "then": {
+        "properties": {
+          "identity": {
+            "properties": {
+              "groups": {
+                "description": "platform.visitorGroups already sends the visitor's groups in X-User-Groups: say it once.",
+                "not": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["services"] },
+      "then": {
+        "properties": {
+          "database": {
+            "description": "An app with services has database: none: the volume holds the services' data, and Postgres gives DATABASE_URL.",
+            "const": "none"
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["tier"], "properties": { "tier": { "const": 1 } } },
+      "then": {
+        "properties": {
+          "type": {
+            "description": "A tier 1 app is a container app: a static app has no server code to hold a credential.",
+            "const": "container"
+          },
+          "database": {
+            "description": "A tier 1 app has database: none: the pod has one Google identity, the secrets fetcher's, not Litestream's. It may have services.",
+            "const": "none"
+          },
+          "platform": {
+            "description": "A tier 1 app cannot declare platform access.",
+            "not": {}
+          },
+          "access": {
+            "properties": {
+              "everyone": {
+                "description": "A tier 1 app cannot use everyone: true; list groups or users.",
+                "not": {}
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "secrets": {
+            "description": "Only a tier 1 app takes secrets: set tier: 1 (every change then needs a code owner's review).",
+            "not": {}
+          },
+          "egress": {
+            "description": "Only a tier 1 app takes egress: a tier 0 app reaches public HTTPS directly.",
+            "not": {}
+          },
+          "secretsEnv": {
+            "description": "Only a tier 1 app takes secretsEnv: only a tier 1 app has secrets.",
+            "not": {}
+          },
+          "bucket": {
+            "description": "Only a tier 1 app takes bucket: its key is a secret and the bucket is reached through the app's egress proxy.",
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["previews"] },
+      "then": {
+        "properties": {
+          "tier": {
+            "description": "An app with previews is tier 0: a tier 1 app's secrets are its own and are never shared with a pull request's code.",
+            "const": 0
+          },
+          "kind": {
+            "description": "An app with previews is a web app: a preview needs an address and visitors.",
+            "const": "web"
+          },
+          "name": {
+            "description": "previews: an app with previews has a name of at most 16 characters, so its preview namespaces (<name>-pv1 to <name>-pv5) stay within 20.",
+            "maxLength": 16
+          },
+          "platform": {
+            "description": "An app with platform access (the portal) cannot have previews: it reads data about every app.",
+            "not": {}
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "command": {
+      "description": "A command: 1 to 32 strings, each 1 to 4096 characters, no control characters except tab and newline (inside a shell script argument).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096,
+        "allOf": [
+          {
+            "description": "A command item must not contain control or invisible characters other than tab and newline.",
+            "not": {
+              "type": "string",
+              "pattern": "[\\x00-\\x08\\x0b-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]"
+            }
+          }
+        ]
+      }
+    },
+    "process": {
+      "description": "One process: its command (required) and its size, small (default) or medium.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command"],
+      "properties": {
+        "command": { "$ref": "#/$defs/command" },
+        "resources": {
+          "description": "The process container's size, as the app's resources; default small.",
+          "type": "string",
+          "enum": ["small", "medium"]
+        }
+      }
+    },
+    "envValue": {
+      "description": "A plain, non-secret value: a string of 0 to 1024 characters, no control or invisible characters. Quote numbers and booleans (\"4001\", \"false\") and write '' for empty.",
+      "type": "string",
+      "maxLength": 1024,
+      "allOf": [
+        {
+          "description": "An environment value must not contain control or invisible characters.",
+          "not": {
+            "type": "string",
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]"
+          }
+        }
+      ]
+    },
+    "egressHost": {
+      "description": "A public host name in lower case, for example api.github.com: labels of letters, digits and hyphens, a top-level domain of letters, at most 253 characters. Not an IP address, not a wildcard, not a port.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+      "allOf": [
+        {
+          "description": "Cluster, metadata and platform names (.local, .internal, .localhost, .svc, {domain}) are never reachable through the proxy.",
+          "not": { "type": "string", "pattern": "(^|\\.)(local|internal|localhost|svc)$" }
+        }
+      ]
+    },
+    "appName": {
+      "description": "An app name: 2 to 20 characters, lowercase letters, digits and single hyphens, starting with a letter and ending with a letter or digit. It names the namespace, the host <name>.{domain} and the image path.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 20,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "allOf": [
+        {
+          "description": "This name is reserved for the platform.",
+          "not": {
+            "enum": [
+              "admin",
+              "api",
+              "auth",
+              "cert-manager",
+              "default",
+              "echo",
+              "gatekeeper-system",
+              "kyverno",
+              "litestream",
+              "localhost",
+              "login",
+              "mail",
+              "platform",
+              "postgres",
+              "registry",
+              "sso",
+              "static",
+              "static-base",
+              "status",
+              "system",
+              "whoami",
+              "whoami-debug",
+              "wpad",
+              "www"
+            ]
+          }
+        },
+        {
+          "description": "Names starting with kube-, gke-, gmp-, offmenu, twingate, envoy or flux are reserved for the platform.",
+          "not": { "type": "string", "pattern": "^(kube-|gke-|gmp-|offmenu|twingate|envoy|flux)" }
+        },
+        {
+          "description": "A name ending in -pr-<digits> is a preview's address (<app>-pr-<n>.{domain}), which no app may own; rename the app (a new app) or stay on the previous version.",
+          "not": { "type": "string", "pattern": "-pr-[0-9]+$" }
+        },
+        {
+          "description": "A name ending in -pv<digit> is a preview's namespace (<app>-pv<k>), which no app may own; rename the app (a new app) or stay on the previous version.",
+          "not": { "type": "string", "pattern": "-pv[0-9]$" }
+        }
+      ]
+    },
+    "email": {
+      "description": "An email address in lowercase, ending in @{ownerEmailDomain}.",
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^[a-z0-9]([a-z0-9._+-]{0,62}[a-z0-9])?@([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+    },
+    "groupName": {
+      "description": "A Twingate group name exactly as it appears in the token's user.groups (case-sensitive): 1 to 64 letters, digits, spaces, dots, underscores or hyphens, starting and ending with a letter or digit. The group must also be granted the *.{domain} resource.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9 ._-]*[A-Za-z0-9])?$",
+      "allOf": [
+        {
+          "description": "Use access.everyone: true instead of the Everyone group.",
+          "not": { "const": "Everyone" }
+        }
+      ]
+    },
+    "serviceAccountId": {
+      "description": "A service account's ID, 1 to 128 printable characters with no spaces. The identity provider decides its exact form. Not the account's name, and not the ID of one of its keys.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:@|/+=-]+$"
+    }
+  }
+}

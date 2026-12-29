@@ -1,0 +1,76 @@
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "SecurityPolicy",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "tier1-test",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "tier1-test",
+    "namespace": "tier1-test"
+  },
+  "spec": {
+    "authorization": {
+      "defaultAction": "Deny",
+      "rules": [
+        {
+          "action": "Allow",
+          "name": "allow-groups",
+          "principal": {
+            "jwt": {
+              "claims": [
+                {
+                  "name": "user.groups",
+                  "valueType": "StringArray",
+                  "values": [
+                    "offmenu-users"
+                  ]
+                }
+              ],
+              "provider": "twingate-gat"
+            }
+          }
+        }
+      ]
+    },
+    "jwt": {
+      "providers": [
+        {
+          "audiences": [
+            "offmenu"
+          ],
+          "claimToHeaders": [
+            {
+              "claim": "user.username",
+              "header": "X-User"
+            }
+          ],
+          "extractFrom": {
+            "headers": [
+              {
+                "name": "X-Twingate-GAT"
+              }
+            ]
+          },
+          "issuer": "twingate-example",
+          "name": "twingate-gat",
+          "remoteJWKS": {
+            "cacheDuration": "300s",
+            "failedRefetchDuration": "30s",
+            "uri": "https://offmenu.twingate.example/api/v1/jwk/ec"
+          }
+        }
+      ]
+    },
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "tier1-test"
+      }
+    ]
+  }
+}

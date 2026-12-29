@@ -1,0 +1,2 @@
+  # No targetNamespace: every generated object already names its namespace, and the Twingate
+  # objects must stay in {{twingate.namespace}}.

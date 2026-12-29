@@ -1,0 +1,49 @@
+format: 1
+name: grafana
+title: Grafana
+summary: Grafana dashboards, signed in from the platform's identity header, with its data in Postgres.
+version: 1
+upstream:
+  homepage: https://grafana.com/oss/grafana/
+  source: https://github.com/grafana/grafana
+  license: AGPL-3.0-only
+  docs:
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/auth-proxy/
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/grafana/
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/
+    - https://grafana.com/docs/grafana/latest/developers/http_api/other/
+  checkedOn: '2026-12-02'
+image:
+  repository: docker.io/grafana/grafana
+  tag: 13.3.2
+  digest: sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+  platforms:
+    - linux/amd64
+    - linux/arm64
+  sizeLimitMiB: 1536
+  smokeTest: false
+rolloutTimeoutSeconds: 600
+signIn:
+  mode: header
+  headers:
+    - X-User
+  autoCreate: true
+  localLogin: 'off'
+  settings:
+    - GF_AUTH_PROXY_ENABLED
+    - GF_AUTH_PROXY_HEADER_NAME
+    - GF_AUTH_PROXY_HEADER_PROPERTY
+    - GF_AUTH_PROXY_AUTO_SIGN_UP
+    - GF_AUTH_PROXY_WHITELIST
+    - GF_AUTH_DISABLE_LOGIN_FORM
+    - GF_AUTH_BASIC_ENABLED
+    - GF_USERS_ALLOW_SIGN_UP
+parameters:
+  role:
+    description: The role a visitor gets on the first visit. The owner is always the administrator.
+    type: enum
+    values:
+      - Viewer
+      - Editor
+    default: Viewer

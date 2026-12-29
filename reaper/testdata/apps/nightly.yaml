@@ -1,0 +1,9 @@
+name: nightly
+description: Reaper test fixture nightly.
+owner: john.roe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker
+renewedOn: 2027-05-01

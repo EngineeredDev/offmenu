@@ -1,0 +1,25 @@
+# .github/workflows/offmenu.yml in a type: container app's repository.
+# Replace <OWNER>/deploy-action@v1 with where the action is published (deploy-action/README.md).
+name: offmenu deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: offmenu-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: <OWNER>/deploy-action@v1
+        with:
+          app: my-container-app
+          dockerfile: Dockerfile

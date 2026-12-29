@@ -1,0 +1,63 @@
+# op: apply
+# needs: static-test
+# expect: [wake-page]
+# why: a publisher could show any page on the app's own name (phishing)
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "BackendTrafficPolicy",
+  "metadata": {
+    "name": "static-test",
+    "namespace": "static-test",
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    }
+  },
+  "spec": {
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "static-test"
+      }
+    ],
+    "responseOverride": [
+      {
+        "match": {
+          "statusCodes": [
+            {
+              "type": "Value",
+              "value": 503
+            }
+          ]
+        },
+        "source": "Local",
+        "response": {
+          "statusCode": 503,
+          "contentType": "text/html; charset=utf-8",
+          "header": {
+            "set": [
+              {
+                "name": "Retry-After",
+                "value": "5"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          },
+          "body": {
+            "type": "Inline",
+            "inline": "<form>sign in again</form>"
+          }
+        }
+      }
+    ]
+  }
+}

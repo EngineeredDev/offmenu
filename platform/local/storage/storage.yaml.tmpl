@@ -1,0 +1,202 @@
+# The S3 server of the local
+# profile, SeaweedFS, in the order it must be applied (a namespace first), so `offmenu up` applies it with
+# one server-side apply. Local profile only: a cloud render never reads platform/local/, and no Flux
+# Kustomization applies this file.
+#
+# Reached as {{storage.endpoint}} (`storage.endpoint`), path-style, region {{s3.region}}.
+# Who may reach it, and how, is the NetworkPolicies below; its sign-in is the Secret `storage-config`,
+# which `offmenu up` writes from the state folder and which is not in this file.
+#
+# No `app.kubernetes.io/part-of: offmenu` label on the namespace: Envoy's egress and the admission
+# policy's [namespace] rule treat that label as "an app namespace", and this is not one.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: offmenu-storage
+  labels:
+    app.kubernetes.io/name: offmenu-storage
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+# Both ways closed. Every opening below names pods and a port. Kubelet probes come from the node,
+# which kindnet lets through.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-storage
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Flux's source-controller reads the manifests bucket (the Bucket source, provider generic, unsigned).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-flux
+  namespace: offmenu-storage
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: storage
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: flux-system
+          podSelector:
+            matchLabels:
+              app: source-controller
+      ports:
+        - protocol: TCP
+          port: 4443
+---
+# The pods of app namespaces (the generated namespaces carry app.kubernetes.io/part-of=offmenu):
+# the static fetcher, Litestream and the portal. An app namespace reaches the server only if it
+# also has its own egress policy `allow-storage-egress` (providers/storage/pod/local-egress.ts),
+# which the generator writes only where a pod needs storage. Both sides must agree.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-apps
+  namespace: offmenu-storage
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: storage
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: offmenu
+      ports:
+        - protocol: TCP
+          port: 4443
+---
+# ClusterIP only: no node port, no load balancer, no external IP. The laptop reaches it through a
+# short-lived `kubectl port-forward` on 127.0.0.1 (infra/scripts/storage-local.ts withStorageForward).
+apiVersion: v1
+kind: Service
+metadata:
+  name: storage
+  namespace: offmenu-storage
+  labels:
+    app.kubernetes.io/name: storage
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: storage
+  ports:
+    - name: s3
+      port: 4443
+      targetPort: s3
+      protocol: TCP
+---
+# SeaweedFS 4.54 (Apache-2.0, https://github.com/seaweedfs/seaweedfs), the image the capability probe
+# passed on, by its index digest. One process runs the master, a volume server,
+# the filer and the S3 gateway; all but the S3 gateway listen on 127.0.0.1 inside the pod. On the pod's
+# address (measured with these arguments): 4443, the S3 API, and 14443, the S3
+# gateway's gRPC port, which SeaweedFS 4.54 always opens on -s3.ip.bind and cannot turn off
+# (-s3.port.grpc=0 keeps 14443, a negative port stops the server). Only 4443 is admitted by the
+# NetworkPolicies below and named by the apps' egress policy; cli/test/local-deploy.sh checks 14443
+# unreachable. The Iceberg and Lance servers are off (they would listen on 8181 and 9101). It runs as
+# uid 10001 with a read-only root, no capabilities and no ServiceAccount token. Data lives in an
+# emptyDir: it is gone when the pod restarts. The sign-in (identities and what each may do)
+# is /etc/seaweedfs/s3.json from the Secret storage-config. No egress.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storage
+  namespace: offmenu-storage
+  labels:
+    app.kubernetes.io/name: storage
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: storage
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: storage
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: storage
+          image: docker.io/chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
+          imagePullPolicy: IfNotPresent
+          args:
+            - server
+            - -dir=/data
+            - -ip=127.0.0.1
+            - -ip.bind=127.0.0.1
+            - -s3
+            - -s3.ip.bind=0.0.0.0
+            - -s3.port=4443
+            - -s3.port.iceberg=0
+            - -s3.port.lance=0
+            - -s3.config=/etc/seaweedfs/s3.json
+            - -volume.max=100
+            - -master.volumeSizeLimitMB=64
+          ports:
+            - name: s3
+              containerPort: 4443
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: s3
+            periodSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: s3
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 50m, memory: 128Mi, ephemeral-storage: 64Mi }
+            limits: { cpu: "1", memory: 1Gi, ephemeral-storage: 1Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/seaweedfs
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: config
+          secret:
+            secretName: storage-config
+            defaultMode: 0440

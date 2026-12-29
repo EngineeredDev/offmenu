@@ -1,0 +1,9 @@
+name: fresh
+description: Reaper test fixture fresh.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

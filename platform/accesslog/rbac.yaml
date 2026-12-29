@@ -1,0 +1,34 @@
+# Read Envoy's log through the API server: list the proxy pods, read their log. Only in
+# envoy-gateway-system. RBAC cannot narrow this to the proxy pods (their names change on every
+# rollout and RBAC has no label selectors), so the collector can also read the Envoy Gateway
+# controller's log in that namespace. It cannot read Secrets, ConfigMaps or exec into anything.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: offmenu-access-log-reader
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/name: offmenu-access-log
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: offmenu-access-log-reader
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/name: offmenu-access-log
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: offmenu-access-log-reader
+subjects:
+  - kind: ServiceAccount
+    name: collector
+    namespace: offmenu-access-log

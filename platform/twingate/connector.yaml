@@ -1,0 +1,32 @@
+# One Connector in Remote Network offmenu-gke (the operator's default). The operator registers it,
+# writes its tokens to Secret twingate-connector/offmenu-gke-1, and runs Deployment
+# twingate-connector/offmenu-gke-1 (1 replica, uid 65532, read-only root, drops ALL capabilities,
+# RuntimeDefault seccomp; kubernetes-operator v3.0.2 app/handlers/handlers_connectors.py).
+apiVersion: twingate.com/v1beta
+kind: TwingateConnector
+metadata:
+  name: offmenu-gke-1
+  namespace: twingate-connector
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  name: offmenu-gke-1
+  logLevel: 3
+  # Fixed image, no imagePolicy: a policy makes the operator poll Docker Hub for tags.
+  image:
+    repository: twingate/connector
+    # Docker Hub, public. Digest of the 1.95.0 index as published 2026-10-26.
+    tag: "1.95.0@sha256:0ef390ef3e526ba7cfb1c6504b794518226188c005087c95205fa9a5b769372a"
+  containerExtra:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+  podLabels:
+    app.kubernetes.io/part-of: offmenu
+  podExtra:
+    # The Connector never calls the Kubernetes API.
+    automountServiceAccountToken: false

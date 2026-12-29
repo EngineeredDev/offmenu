@@ -1,0 +1,74 @@
+# Token check for echo.{{domain}} (Envoy Gateway v1.10.0, gateway.envoyproxy.io/v1alpha1).
+#
+# 1. jwt: verify the Twingate Gateway access token (GAT) carried as a bare JWT in {{jwt.tokenHeader}}
+#    (no "Bearer " prefix: the Gateway fills the header from the template "{{ jwt }}",
+#    platform/twingate/values-gateway.yaml webApp.requestHeaders). ES256, iss and aud as the real token
+#    (gateway internal/token/parser.go: only ES256; internal/frontend/listener.go: Audience is
+#    the network slug; internal/config/config.go issuerByDomain: *.twingate.example -> {{jwt.issuer}}).
+#    Copies the nested claim user.username into X-User.
+#    Missing, malformed, badly signed, expired, wrong-issuer or wrong-audience token: 401.
+# 2. authorization: allow only tokens whose user.groups contains the allowed group; deny the
+#    rest with 403. Default action Deny.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: echo
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: echo
+  jwt:
+    providers:
+      # The provider name is also the key under which the verified payload is stored for the
+      # authorization rule below (principal.jwt.provider must match it).
+      - name: {{jwt.provider}}
+        issuer: {{jwt.issuer}}
+        audiences:
+          - {{jwt.audience}}
+        extractFrom:
+          headers:
+            # No valuePrefix: the whole header value is the token.
+            - name: {{jwt.tokenHeader}}
+        remoteJWKS:
+          # The tenant's GAT signing keys: the URL the Twingate Gateway itself verifies against
+          # (gateway v2.0.1 internal/config/config.go JWKSURL, lines 84-87; logged at Gateway
+          # start-up). It lists every active EC key, kid =
+          # key thumbprint, the same kid as in each token's header.
+          # Public, publicly trusted certificate (Let's Encrypt). Envoy checks it against the
+          # system trust bundle (Envoy Gateway v1.10.0 internal/xds/translator/jwt.go
+          # buildXdsUpstreamTLSSocket). Needs proxy-egress-jwks in
+          # platform/envoy/networkpolicies/envoy-gateway-system.yaml.
+          uri: {{jwt.jwksUri}}
+          # Envoy Gateway's default, stated. The endpoint itself sends Cache-Control max-age=18000.
+          # Envoy does not refetch on an unknown kid, so after a key rotation new tokens fail with
+          # 401 for at most this long.
+          cacheDuration: 300s
+          # Envoy's default is 1s between attempts after a failed fetch; the endpoint is throttled.
+          failedRefetchDuration: 30s
+        claimToHeaders:
+          # Nested claim, dot-separated path (v1.10.0 api/v1alpha1/jwt_types.go ClaimToHeader).
+          - header: X-User
+            claim: user.username
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: allow-group
+        action: Allow
+        principal:
+          jwt:
+            provider: {{jwt.provider}}
+            claims:
+              # Nested claim path; StringArray matches if any element equals one of the values
+              # (v1.10.0 api/v1alpha1/authorization_types.go JWTClaim).
+              - name: user.groups
+                valueType: StringArray
+                values:
+                  # >>> PARAMETER: the allowed group. <<<
+                  # user.groups holds group NAMES, sorted, and only the groups that grant this
+                  # user access to the requested Twingate resource. Confirm on the live system with debug-claims.yaml.
+                  # If the live token shows IDs instead, replace the line with the group id:
+                  #   - R3JvdXA6MTIz
+                  - {{twingate.platformGroup}}

@@ -1,0 +1,70 @@
+# op: apply
+# needs: notes-pv1
+# expect: [route-hostname]
+# why: a preview's route at site-pr-12.offmenu.int
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "HTTPRoute",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes-pv1",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "notes-pv1",
+    "namespace": "notes-pv1"
+  },
+  "spec": {
+    "hostnames": [
+      "site-pr-12.offmenu.int"
+    ],
+    "parentRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "Gateway",
+        "name": "offmenu",
+        "namespace": "envoy-gateway-system",
+        "sectionName": "http"
+      }
+    ],
+    "rules": [
+      {
+        "backendRefs": [
+          {
+            "kind": "Service",
+            "name": "notes-pv1",
+            "port": 80
+          }
+        ],
+        "filters": [
+          {
+            "requestHeaderModifier": {
+              "remove": [
+                "X-Twingate-GAT"
+              ],
+              "set": [
+                {
+                  "name": "X-Forwarded-Proto",
+                  "value": "https"
+                }
+              ]
+            },
+            "type": "RequestHeaderModifier"
+          }
+        ],
+        "matches": [
+          {
+            "path": {
+              "type": "PathPrefix",
+              "value": "/"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

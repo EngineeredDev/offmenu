@@ -1,0 +1,42 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node", "vitest"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": { "node": true, "es2024": true },
+  "rules": {
+    // Regexes here match control characters on purpose: they refuse them in manifests, flags and records.
+    "no-control-regex": "off",
+    // Tests assert with node:assert, which this rule does not count as an assertion.
+    "vitest/expect-expect": "off",
+    // In-place sort and reverse on arrays this code just built are intended; toSorted() adds a copy.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // Small helpers next to their only caller read better than hoisted ones.
+    "unicorn/consistent-function-scoping": "off",
+    // Anchored regex tests (/^x/.test(s)) are a style choice here, not a bug.
+    "unicorn/prefer-string-starts-ends-with": "off"
+  },
+  "overrides": [
+    {
+      // Findings these files had as .mjs, kept as warnings: each fix changes the syntax tree of
+      // in-cluster code (or its test), and the copy in collector.ts's flush loop is a real snapshot.
+      "files": ["platform/accesslog/collector/collector.ts"],
+      "rules": {
+        "no-unused-expressions": "warn",
+        "unicorn/no-useless-spread": "warn"
+      }
+    },
+    {
+      "files": ["platform/services/backup/backup.test.ts"],
+      "rules": {
+        "unicorn/no-useless-spread": "warn"
+      }
+    }
+  ],
+  // .claude/ holds other git worktrees, each with its own config files; a nested config would bring
+  // their files back in, so package.json runs oxlint and oxfmt with --disable-nested-config.
+  "ignorePatterns": ["node_modules/**", "coverage/**", ".claude/**", "**/testdata/**", "**/fixtures/**", "**/golden/**", "platform/static-base/test-site/**"]
+}

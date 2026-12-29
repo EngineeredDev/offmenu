@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "apps": [
+  {"name": "ci-collector", "description": "Collects CI results every hour.", "owner": "bob@example.org", "coOwner": null, "type": "container", "kind": "worker", "url": null, "access": null, "asleepSince": null},
+  {"name": "evil", "description": "<script>alert(1)</script> & \"quotes\" 'too' <img src=x onerror=alert(2)>", "owner": "carol@example.org", "coOwner": null, "type": "container", "kind": "web", "url": "https://evil.offmenu.int/", "access": {"everyone": true, "groups": [], "users": []}, "asleepSince": "2027-03-01T12:00:00.000Z"},
+  {"name": "manuals", "description": "Team manuals, a static site.", "owner": "alice@example.org", "coOwner": null, "type": "static", "kind": "web", "url": "https://manuals.offmenu.int/", "access": {"everyone": false, "groups": ["offmenu-users"], "users": []}, "asleepSince": null},
+  {"name": "notes", "description": "SQLite and Litestream acceptance app.", "owner": "alice@example.org", "coOwner": null, "type": "container", "kind": "web", "url": "https://notes.offmenu.int/", "access": {"everyone": true, "groups": [], "users": []}, "asleepSince": null},
+  {"name": "private-tool", "description": "A tool for one person.", "owner": "carol@example.org", "coOwner": null, "type": "container", "kind": "web", "url": "https://private-tool.offmenu.int/", "access": {"everyone": false, "groups": [], "users": ["bob@example.org"]}, "asleepSince": null},
+  {"name": "team-dash", "description": "Team B's dashboard.", "owner": "bob@example.org", "coOwner": "carol@example.org", "type": "container", "kind": "web", "url": "https://team-dash.offmenu.int/", "access": {"everyone": false, "groups": ["team-b"], "users": []}, "asleepSince": null}
+ ]
+}

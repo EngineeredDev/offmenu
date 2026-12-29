@@ -1,0 +1,18 @@
+# The stand-in identity gateway's namespace (local profile only).
+#
+# No `app.kubernetes.io/part-of: offmenu` label on purpose (as platform/sleep and platform/services/backup):
+# the Gateway accepts routes from namespaces with that label, and Envoy's proxy egress opens them on
+# every port. The name starts with `offmenu`, which the manifest schema reserves, so no app can be
+# called this.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: offmenu-identity
+  labels:
+    app.kubernetes.io/name: offmenu-identity
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

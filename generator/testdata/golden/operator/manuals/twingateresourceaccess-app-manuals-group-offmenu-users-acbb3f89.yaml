@@ -1,0 +1,26 @@
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/app": "manuals",
+      "offmenu.dev/group": "offmenu-users"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "manuals",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "app-manuals-group-offmenu-users-acbb3f89",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-users",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "app-manuals",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

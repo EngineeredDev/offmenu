@@ -1,0 +1,22 @@
+# Fills in requests and limits for containers that set none, so they are admitted under the
+# quota above. Defaults stay at or above Autopilot's minimums (50m CPU, 52 MiB memory) and
+# inside its 1:1 to 6.5:1 GiB-per-vCPU ratio.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: baseline
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+        ephemeral-storage: 100Mi
+      default:
+        cpu: 500m
+        memory: 256Mi
+        ephemeral-storage: 1Gi
+      max:
+        cpu: "1"
+        memory: 1Gi
+        ephemeral-storage: 2Gi

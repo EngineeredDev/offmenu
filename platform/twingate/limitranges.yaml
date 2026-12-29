@@ -1,0 +1,52 @@
+# Defaults for any container that sets no resources (rule 4: requests on everything). Every
+# workload in 1.4 sets its own; these only catch something added later without them.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: twingate
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: twingate-connector
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi

@@ -1,0 +1,63 @@
+# op: apply
+# needs: static-test
+# expect: allow
+# why: the generated waking page of a sleeping app (generator wakePolicy)
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "BackendTrafficPolicy",
+  "metadata": {
+    "name": "static-test",
+    "namespace": "static-test",
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    }
+  },
+  "spec": {
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "static-test"
+      }
+    ],
+    "responseOverride": [
+      {
+        "match": {
+          "statusCodes": [
+            {
+              "type": "Value",
+              "value": 503
+            }
+          ]
+        },
+        "source": "Local",
+        "response": {
+          "statusCode": 503,
+          "contentType": "text/html; charset=utf-8",
+          "header": {
+            "set": [
+              {
+                "name": "Retry-After",
+                "value": "5"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          },
+          "body": {
+            "type": "Inline",
+            "inline": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"5\"><title>Waking up</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\"><h1>Waking up</h1><p>This app was asleep because nobody used it for a while. Your visit is waking it; its data is kept.</p><p>This page reloads every 5 seconds and shows the app as soon as it is ready, usually in under a minute.</p></body></html>"
+          }
+        }
+      }
+    ]
+  }
+}

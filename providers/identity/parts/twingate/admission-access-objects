@@ -1,0 +1,30 @@
+    # ---- Twingate (operator mode) ---------------------------------------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'TwingateResource' || (
+          variables.spec.all(k, k in ['type', 'name', 'address', 'isBrowserShortcutEnabled', 'gatewayRef',
+            'downstream', 'upstream', 'isVisible', 'syncLabels']) &&
+          object.metadata.name.startsWith('app-') &&
+          object.metadata.name.substring(4).matches('^[a-z][a-z0-9]*(-[a-z0-9]+)*$') &&
+          size(object.metadata.name.substring(4)) <= 20 &&
+          !object.metadata.name.substring(4).matches('^(kube-|gke-|gmp-|twingate|envoy|flux|offmenu)') &&
+          !(object.metadata.name.substring(4) in variables.reservedNames) &&
+          object.spec.address == object.metadata.name.substring(4) + '.' + variables.domain &&
+          object.spec.type == 'WebApp' && object.spec.isBrowserShortcutEnabled == false &&
+          has(object.spec.gatewayRef) && object.spec.gatewayRef == {'name': '{{twingate.gatewayRef.name}}', 'namespace': '{{twingate.gatewayRef.namespace}}'} &&
+          has(object.spec.downstream) && object.spec.downstream.all(k, k in ['port', 'tlsMode']) &&
+            object.spec.downstream.port == 443 && object.spec.downstream.tlsMode == 'TLS13' &&
+          has(object.spec.upstream) && object.spec.upstream.all(k, k in ['port', 'tlsMode']) &&
+            object.spec.upstream.port == 80 && object.spec.upstream.tlsMode == 'NONE')
+      message: "[twingate-resource] a TwingateResource is app-<app>, WebApp at <app>.{{domain}} on Gateway {{twingate.gatewayRef.name}} (443/TLS13 to 80/NONE), with no id, remoteNetworkId, alias, security policy, protocols or header rewrites"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'TwingateResourceAccess' || (
+          variables.spec.all(k, k in ['resourceRef', 'principalExternalRef']) &&
+          has(object.spec.principalExternalRef) && object.spec.principalExternalRef.type == 'group' &&
+          has(object.spec.resourceRef) && has(object.spec.resourceRef.namespace) &&
+          object.spec.resourceRef.namespace == '{{twingate.wildcardResourceRef.namespace}}' && (
+            (object.spec.resourceRef.name == '{{twingate.wildcardResourceRef.name}}' && object.metadata.name.startsWith('wildcard-group-')) ||
+            (object.spec.resourceRef.name.startsWith('app-') && object.spec.resourceRef.name != 'app-' &&
+             object.metadata.name.startsWith(object.spec.resourceRef.name + '-group-'))))
+      message: "[twingate-access] a TwingateResourceAccess grants a group by name, either on {{twingate.wildcardResourceRef.name}} (named wildcard-group-*) or on an app resource app-<app> (named app-<app>-group-*), and sets nothing else"
+      reason: Invalid

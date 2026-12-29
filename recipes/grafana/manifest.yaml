@@ -1,0 +1,48 @@
+# grafana: Grafana OSS with its data in the platform's Postgres sidecar. Tier 0: it needs no secret.
+# Sign-in is Grafana's auth proxy mode: it reads X-User, which Envoy sets from the verified token and
+# removes from every client request. Grafana also checks that the request comes from the cluster's
+# pod range, which holds Envoy's pods. Its own login form and basic auth are off, and nobody can sign up.
+# The image runs as any non-root user from a read-only root, so every path it writes is in /tmp.
+tier: 0
+type: container
+port: 3000
+services:
+  postgres: 17
+resources: medium
+env:
+  # Paths: only /tmp is writable. The plugins folder sits directly in /tmp because the image's start
+  # script makes it with mkdir and no -p. Logs go to the console.
+  GF_PATHS_DATA: /tmp/grafana
+  GF_PATHS_PLUGINS: /tmp/plugins
+  GF_LOG_MODE: console
+  GF_SERVER_ROOT_URL: '{{origin}}/'
+  # Data: the Postgres sidecar on loopback (user app, database app, no password).
+  GF_DATABASE_TYPE: postgres
+  GF_DATABASE_HOST: '127.0.0.1:5432'
+  GF_DATABASE_NAME: app
+  GF_DATABASE_USER: app
+  GF_DATABASE_SSL_MODE: disable
+  # Sign-in: the auth proxy reads the visitor's address from X-User and creates the account on a
+  # first visit. The default header name would be a header Envoy does not clean, so it is set.
+  GF_AUTH_PROXY_ENABLED: 'true'
+  GF_AUTH_PROXY_HEADER_NAME: X-User
+  GF_AUTH_PROXY_HEADER_PROPERTY: email
+  GF_AUTH_PROXY_AUTO_SIGN_UP: 'true'
+  GF_AUTH_PROXY_WHITELIST: '{{podRange}}'
+  GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+  GF_AUTH_BASIC_ENABLED: 'false'
+  GF_USERS_ALLOW_SIGN_UP: 'false'
+  GF_AUTH_DISABLE_SIGNOUT_MENU: 'true'
+  GF_USERS_AUTO_ASSIGN_ORG_ROLE: '{{param.role}}'
+  GF_SECURITY_ADMIN_USER: '{{owner}}'
+  GF_SECURITY_ADMIN_EMAIL: '{{owner}}'
+  # Calls out and code that is not in the image: all off.
+  GF_ANALYTICS_REPORTING_ENABLED: 'false'
+  GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+  GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+  GF_NEWS_NEWS_FEED_ENABLED: 'false'
+  GF_PLUGINS_PLUGIN_ADMIN_ENABLED: 'false'
+  GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+  GF_SECURITY_DISABLE_GRAVATAR: 'true'
+  GF_SNAPSHOTS_EXTERNAL_ENABLED: 'false'
+  GF_PUBLIC_DASHBOARDS_ENABLED: 'false'

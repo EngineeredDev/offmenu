@@ -1,0 +1,30 @@
+# op: apply
+# needs: notes
+# expect: allow
+# why: a bound claim carries spec.volumeName set by the binder; Flux re-applies it every minute (once blocked every sync)
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org",
+      "kustomize.toolkit.fluxcd.io/prune": "disabled"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "data",
+    "namespace": "notes"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOnce"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "1Gi"
+      }
+    }
+  }
+}

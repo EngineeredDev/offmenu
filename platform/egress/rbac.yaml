@@ -1,0 +1,39 @@
+# The kubernetes plugin runs only to name the client of each query (`pods verified`). It starts its usual watches, so it needs CoreDNS's usual read rights, cluster
+# wide: list and watch pods, namespaces, Services and EndpointSlices. Nothing else: no Secrets, no
+# writes. Listing pods returns whole pod specs, environment values included; Secrets stay hidden.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: offmenu-dns
+  namespace: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+rules:
+  - apiGroups: [""]
+    resources: [pods, namespaces, services]
+    verbs: [list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: offmenu-dns
+subjects:
+  - kind: ServiceAccount
+    name: offmenu-dns
+    namespace: offmenu-dns

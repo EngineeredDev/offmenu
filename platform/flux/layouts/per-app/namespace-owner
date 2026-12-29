@@ -1,0 +1,2 @@
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') in
+          ['offmenu-apps', 'offmenu-app-' + namespaceObject.metadata.name] &&

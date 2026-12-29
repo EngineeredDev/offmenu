@@ -1,0 +1,34 @@
+# op: create
+# needs: notes
+# expect: [owned]
+# why: a namespace still labelled offmenu-apps: another app's Kustomization still may not write there
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "owner@example.com"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-app-static-test",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "intruder-dryrun",
+    "namespace": "notes"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "http",
+        "port": 80,
+        "targetPort": "http"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "notes"
+    },
+    "type": "ClusterIP"
+  }
+}

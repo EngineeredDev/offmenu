@@ -1,0 +1,13 @@
+# Binds policy.yaml cluster-wide with Deny. The policy's own matchCondition limits it to
+# flux-system/offmenu-applier, so nobody else's requests are evaluated: the running platform
+# (echo, manuals, twingate-*, envoy-gateway-system) and hand applies are unaffected.
+#
+# Apply this BEFORE ../applier.yaml grants the applier anything: RBAC alone would let it write
+# these kinds in any namespace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: offmenu-applier
+spec:
+  policyName: offmenu-applier
+  validationActions: [Deny]

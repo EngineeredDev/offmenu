@@ -1,0 +1,17 @@
+# Throwaway app for the acceptance run.
+# Image: registry.k8s.io/gateway-api/conformance/echo-basic v0.1.0, linux/amd64, copied by digest
+# into the offmenu registry. It listens on HTTP 3000 (its default), runs as any non-root uid and
+# writes no files, so it fits the generator's contract (uid 10001, read-only root).
+# Step 3 of the acceptance run changes `resources` to medium.
+name: hello
+description: Test app. An echo server that answers with the request it received.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: web
+port: 3000
+access:
+  everyone: true
+resources: small

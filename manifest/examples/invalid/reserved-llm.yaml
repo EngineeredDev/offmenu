@@ -1,0 +1,13 @@
+# Breaks one rule: llm is reserved for tier 1.
+name: reserved-llm
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+llm: claude

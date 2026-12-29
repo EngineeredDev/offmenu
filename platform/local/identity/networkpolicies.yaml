@@ -1,0 +1,110 @@
+# Namespace offmenu-identity. Default deny both ways; the policies below are the only openings.
+# Rules name pods and container ports, as in platform/envoy/networkpolicies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-identity
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# The browser listener (8080) from outside the pod network only (kind's pod range 10.244.0.0/16, the
+# local profile's cluster.podRange; setup.test.ts keeps the two equal): the laptop,
+# through the port mapping and the NodePort Service (whose externalTrafficPolicy Local keeps the
+# source address). No pod reaches it directly, through the Service or through the node port (tested).
+#
+# What this does not stop: a pod whose own egress reaches the laptop's addresses can call the
+# laptop's port through the host (host.docker.internal, or the kind network's gateway), and that
+# connection arrives from the gateway, like the laptop's own. App pods cannot: the generator's
+# baseline (allow-public-egress, PUBLIC_EXCEPT in generator/generate.ts) blocks 0.0.0.0/8,
+# 172.16.0.0/12 and 192.168.0.0/16, which hold those addresses (tested). Pods with unrestricted
+# egress run platform code only. Every container on the kind network
+# and the node itself also pass this rule: "another process on the laptop".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-browser-ingress
+  namespace: offmenu-identity
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: standin
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.244.0.0/16
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# The key set (8081) from Envoy's proxy pods only (labels: platform/envoy/networkpolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-keys-from-envoy
+  namespace: offmenu-identity
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: standin
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 8081
+---
+# Egress: Envoy's proxy pods on the HTTP listener (Gateway port 80 is container port 10080), and
+# the cluster DNS to resolve Envoy's Service name. Nothing else: no API server, no internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-envoy-egress
+  namespace: offmenu-identity
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: standin
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 10080
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53

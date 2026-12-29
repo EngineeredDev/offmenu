@@ -1,0 +1,11 @@
+# Test app for cli/offmenu.test.mjs (container path). Never published.
+name: container-test
+description: Container test app for the offmenu deploy command.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true

@@ -1,0 +1,17 @@
+# The class of the daily backups and the other maintenance snapshots of apps with services.
+# Applied once by an administrator with this folder.
+#
+# Same driver, region and labels as {{snapshots.archiveClass}} (platform/archive/volumesnapshotclass.yaml), but
+# deletionPolicy Delete: deleting the VolumeSnapshot deletes its disk snapshot, so the backup job
+# keeps a retention with VolumeSnapshot rights alone (no right on the cluster-wide
+# VolumeSnapshotContents). An archive snapshot stays in {{snapshots.archiveClass}} (Retain): deleting an app's
+# namespace keeps that one, and deletes these.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: {{snapshots.backupClass}}
+  labels:
+    app.kubernetes.io/part-of: offmenu
+driver: {{snapshots.driver}}
+deletionPolicy: Delete
+{{render.snapshotParameters}}

@@ -1,0 +1,17 @@
+# Acme's app #0: the declared read-only grant on platform data.
+name: portal
+description: The Acme apps portal.
+owner: pat.lee@acme.example
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+platform:
+  read:
+    - apps
+    - deploys
+    - visits
+  visitorGroups: true

@@ -1,0 +1,23 @@
+    # The s3 storage provider, cloud profile.
+    # Pods sign in with a web-identity token only: the role of their app and account, the configured
+    # STS endpoint, the configured S3 endpoint. Change both together.
+    - name: s3PodCredential
+      expression: "true"
+    - name: s3Endpoint
+      expression: "'{{storage.endpoint}}'"
+    - name: s3Audience
+      expression: "'{{render.s3Audience}}'"
+    - name: s3ReplicaUrl
+      expression: "'s3://{{sqlite.backupBucket}}/' + request.namespace + '/app.db?endpoint={{storage.endpoint}}&region={{s3.region}}&forcePathStyle={{s3.pathStyle}}'"
+    - name: s3LitestreamEnv
+      expression: >-
+        [{'name': 'AWS_REGION', 'value': '{{s3.region}}'},
+         {'name': 'AWS_ROLE_ARN', 'value': '{{s3.roleArnPrefix}}' + request.namespace + '-litestream'},
+         {'name': 'AWS_WEB_IDENTITY_TOKEN_FILE', 'value': '/var/run/offmenu/aws/token'},
+         {'name': 'AWS_ENDPOINT_URL_STS', 'value': '{{s3.stsEndpoint}}'}]
+    - name: s3FetcherEnv
+      expression: >-
+        [{'name': 'AWS_REGION', 'value': '{{s3.region}}'},
+         {'name': 'AWS_ROLE_ARN', 'value': '{{s3.roleArnPrefix}}' + request.namespace + '-fetcher'},
+         {'name': 'AWS_WEB_IDENTITY_TOKEN_FILE', 'value': '/var/run/offmenu/aws/token'},
+         {'name': 'AWS_ENDPOINT_URL_STS', 'value': '{{s3.stsEndpoint}}'}]

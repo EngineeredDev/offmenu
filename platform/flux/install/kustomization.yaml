@@ -1,0 +1,127 @@
+# The offmenu changes to Flux v2.10.0's own install (upstream.yaml). render.sh builds
+# rendered.yaml from the two; rendered.yaml is what the coordinator applies. Every change is here,
+# with its reason, so `git diff` of rendered.yaml after an upgrade shows exactly what moved.
+#
+# Flux v2.10.0 release notes: source-controller v1.10.1, kustomize-controller v1.10.1, supported
+# on Kubernetes 1.36 from 1.36.1 (https://github.com/fluxcd/flux2/releases/tag/v2.10.0).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - upstream.yaml
+patches:
+  # Pod Security: both controllers pass "restricted" (non-root uid 65534 from the image, no
+  # privilege escalation, ALL capabilities dropped, RuntimeDefault seccomp, read-only root), so
+  # enforce it; upstream only warns. Pinned like platform/baseline. No
+  # app.kubernetes.io/part-of=offmenu label: Envoy's Gateway and proxy egress select app
+  # namespaces by that label (platform/envoy), and flux-system must never match.
+  - target: { kind: Namespace, name: flux-system }
+    patch: |-
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1enforce-version
+        value: v1.36
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit
+        value: restricted
+      - op: add
+        path: /metadata/labels/pod-security.kubernetes.io~1audit-version
+        value: latest
+  # Autopilot rules: no system-cluster-critical pods outside kube-system, so the quota that admits
+  # them goes, and so does the priority class below.
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ResourceQuota
+      metadata:
+        name: critical-pods-flux-system
+        namespace: flux-system
+  # Upstream binds kustomize-controller (and helm-controller) to cluster-admin. Removed: every
+  # apply runs as the offmenu-applier ServiceAccount instead (../applier.yaml), which
+  # --default-service-account below makes mandatory.
+  - patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: cluster-reconciler-flux-system
+  # Only the two installed controllers get the controllers' own role.
+  - target: { kind: ClusterRoleBinding, name: crd-controller-flux-system }
+    patch: |-
+      - op: replace
+        path: /subjects
+        value:
+          - kind: ServiceAccount
+            name: kustomize-controller
+            namespace: flux-system
+          - kind: ServiceAccount
+            name: source-controller
+            namespace: flux-system
+  - target: { kind: Deployment, name: source-controller }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: ghcr.io/fluxcd/source-controller:v1.10.1@sha256:611b6bca3eae95bcff471414d1fb14a4ab83d7f14e609cccef2bd389c121f37e
+      - op: remove
+        path: /spec/template/spec/priorityClassName
+      # Sized for one Bucket of a few hundred small files. GOMEMLIMIT follows the limit.
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: { cpu: 50m, memory: 96Mi, ephemeral-storage: 100Mi }
+          limits: { cpu: 500m, memory: 384Mi, ephemeral-storage: 1Gi }
+      - op: replace
+        path: /spec/template/spec/volumes
+        value:
+          - name: data
+            emptyDir: { sizeLimit: 512Mi }
+          - name: tmp
+            emptyDir: { sizeLimit: 256Mi }
+      - op: add
+        path: /spec/template/spec/securityContext/runAsNonRoot
+        value: true
+      - op: add
+        path: /spec/template/spec/securityContext/seccompProfile
+        value: { type: RuntimeDefault }
+  - target: { kind: Deployment, name: kustomize-controller }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: ghcr.io/fluxcd/kustomize-controller:v1.10.1@sha256:37db29b25dae35b881a5e064acedb0cc954442da453a39eaa0eab7a90dbecc4e
+      - op: remove
+        path: /spec/template/spec/priorityClassName
+      # --default-service-account: a Kustomization that names no ServiceAccount still runs as
+      #   flux-system/offmenu-applier, never as the controller itself (lockdown, Flux
+      #   multi-tenancy docs; kustomize-controller v1.10.1 main.go and
+      #   internal/controller/kustomization_controller.go lines 408-434).
+      # --no-cross-namespace-refs: a Kustomization may only use a source in its own namespace.
+      # --no-remote-bases: kustomize may not fetch anything from the network.
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - --events-addr=
+          - --watch-all-namespaces=false
+          - --log-level=info
+          - --log-encoding=json
+          - --enable-leader-election
+          - --default-service-account=offmenu-applier
+          - --no-cross-namespace-refs=true
+          - --no-remote-bases=true
+      # 100m CPU needs at least 100Mi for Autopilot's 1:1 GiB-per-vCPU minimum.
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests: { cpu: 100m, memory: 128Mi, ephemeral-storage: 100Mi }
+          limits: { cpu: 500m, memory: 384Mi, ephemeral-storage: 1Gi }
+      - op: replace
+        path: /spec/template/spec/volumes
+        value:
+          - name: temp
+            emptyDir: { sizeLimit: 256Mi }
+      - op: add
+        path: /spec/template/spec/securityContext/runAsNonRoot
+        value: true
+      - op: add
+        path: /spec/template/spec/securityContext/seccompProfile
+        value: { type: RuntimeDefault }

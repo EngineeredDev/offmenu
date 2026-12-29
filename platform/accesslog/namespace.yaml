@@ -1,0 +1,32 @@
+# The access-log collector's namespace and identity. Applied by hand, like
+# the rest of platform/; Flux does not own it.
+#
+# No `app.kubernetes.io/part-of: offmenu` label on purpose: the Gateway accepts HTTPRoutes from
+# namespaces with that label (platform/envoy/gateway.yaml), and Envoy's egress policy opens app
+# namespaces by it. Neither should reach this one. The name starts with `offmenu`, which the
+# manifest schema reserves, so no app can ever be called this.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: offmenu-access-log
+  labels:
+    app.kubernetes.io/name: offmenu-access-log
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+# The collector's identity, both in Kubernetes (rbac.yaml) and in Google: the bucket grants name
+#   principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/offmenu-access-log/sa/collector
+# (infra/terraform/main/access-log.tf). No token is mounted automatically; the Deployment projects
+# exactly the two it needs.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  namespace: offmenu-access-log
+  labels:
+    app.kubernetes.io/name: offmenu-access-log
+automountServiceAccountToken: false

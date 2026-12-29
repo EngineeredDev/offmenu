@@ -1,0 +1,36 @@
+---
+# The per-app layout: the index's identity. The
+# Kustomization offmenu-index (sync.yaml) applies the bucket's folder flux/ as this ServiceAccount; it may write
+# Kustomizations in flux-system and nothing else, and admission/policy.yaml (policy offmenu-index) pins every field of
+# what it writes. kustomize-controller may impersonate it (the Role above).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: offmenu-index
+  namespace: flux-system
+# No Pod ever runs as it; impersonation needs no token.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: offmenu-index
+  namespace: flux-system
+rules:
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: offmenu-index
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: offmenu-index
+subjects:
+  - kind: ServiceAccount
+    name: offmenu-index
+    namespace: flux-system

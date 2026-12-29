@@ -1,0 +1,12 @@
+# Fixture: valid, but names a group no app on main uses yet.
+name: team-notes
+description: Notes for the team, a tier 0 test app.
+owner: olivia@example.org
+tier: 0
+source:
+  githubRepositoryId: "900000000004"
+type: static
+access:
+  groups:
+    - offmenu-users
+    - fe-team

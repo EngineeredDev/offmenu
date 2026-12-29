@@ -1,0 +1,10 @@
+# Breaks one rule: an app with previews is a web app.
+name: previews-worker
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker
+previews: true

@@ -1,0 +1,12 @@
+# Breaks one rule: source takes the numeric repository ID, not owner/repo.
+name: source-repo-name
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  githubRepository: example-org/example
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

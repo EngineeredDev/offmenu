@@ -1,0 +1,123 @@
+# A debugging aid, never part of an installation. Delete it after use:
+#   mise exec -- kubectl --context "$CTX" -n echo delete -f platform/envoy/echo/debug-claims.yaml
+# Not part of kustomization.yaml, so `apply -k platform/envoy/echo` never brings it back.
+#
+# Purpose: show the layout of a real Twingate token (are user.groups names or IDs?) without
+# ever printing the token. https://whoami-debug.{{domain}} goes to the same echo backend, which
+# answers with every request header it received. Envoy verifies the token exactly like
+# securitypolicy.yaml, removes {{jwt.tokenHeader}}, and copies selected claims into X-Debug-* headers.
+#
+# Who can open it: anyone whose Twingate Client can reach *.{{domain}} (members of a group with
+# access to the wildcard resource) and whose token verifies. There is no group rule here, because
+# the group's spelling is what this route is for.
+#
+# Header values (Envoy v1.40.2 source/extensions/filters/http/jwt_authn/authenticator.cc
+# addJWTClaimToHeader, lines 340-380): strings, numbers and booleans are copied as text; an
+# array or object claim is serialised to JSON and then base64-encoded (standard alphabet, with
+# padding). Decode with:  printf '%s' '<value>' | base64 -d
+# A missing claim adds no header. Envoy v1.40.2 strips client-sent copies of these headers
+# before it adds its own (jwt_authn filter.cc sanitizePayloadHeaders; see
+# platform/envoy/gateway.yaml), so a client cannot forge them.
+#
+# Personal data in the echo response, to redact before anything is written down:
+#   X-User (user.username, the user's email), X-Debug-Sub, X-Debug-User-Id and X-Debug-Device-Id (tenant ids
+#   of one person and one laptop), X-Forwarded-For. Group names are tenant data, not personal.
+# Claims deliberately NOT copied: user.email, user.first_name, user.last_name, device.location,
+# cpk, jti.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: whoami-debug
+  namespace: echo
+  labels:
+    app.kubernetes.io/part-of: offmenu
+    offmenu/temporary: "true"
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{gatewayParentRef.name}}
+      namespace: {{gatewayParentRef.namespace}}
+      sectionName: {{gatewayParentRef.sectionName}}
+  hostnames:
+    - whoami-debug.{{domain}}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - {{jwt.tokenHeader}}
+      backendRefs:
+        - kind: Service
+          name: echo
+          port: 80
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: whoami-debug
+  namespace: echo
+  labels:
+    app.kubernetes.io/part-of: offmenu
+    offmenu/temporary: "true"
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: whoami-debug
+  jwt:
+    providers:
+      - name: {{jwt.provider}}
+        issuer: {{jwt.issuer}}
+        audiences:
+          - {{jwt.audience}}
+        extractFrom:
+          headers:
+            - name: {{jwt.tokenHeader}}
+        remoteJWKS:
+          uri: {{jwt.jwksUri}}
+          cacheDuration: 300s
+          failedRefetchDuration: 30s
+        claimToHeaders:
+          # Registered claims.
+          - header: X-Debug-Iss
+            claim: iss
+          - header: X-Debug-Aud
+            claim: aud
+          - header: X-Debug-Sub
+            claim: sub
+          - header: X-Debug-Iat
+            claim: iat
+          - header: X-Debug-Exp
+            claim: exp
+          # Twingate claims.
+          - header: X-Debug-Typ
+            claim: typ
+          - header: X-Debug-Ver
+            claim: ver
+          - header: X-Debug-Rnw
+            claim: rnw
+          - header: X-Debug-Zver
+            claim: zver
+          - header: X-User
+            claim: user.username
+          - header: X-Debug-User-Id
+            claim: user.id
+          # Base64 of a JSON array.
+          - header: X-Debug-User-Groups
+            claim: user.groups
+          - header: X-Debug-Device-Id
+            claim: device.id
+          - header: X-Debug-Resource-Id
+            claim: resource.id
+          - header: X-Debug-Resource-Type
+            claim: resource.type
+          - header: X-Debug-Resource-Address
+            claim: resource.address
+          # base64 of a JSON object: downstream/upstream port and tls_mode, header rewrites.
+          - header: X-Debug-Resource-Gateway-Metadata
+            claim: resource.gateway_metadata

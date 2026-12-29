@@ -1,0 +1,241 @@
+# op: apply
+# needs: notes-pv1
+# expect: allow
+# why: a preview of an app with Postgres: the sidecar on a fresh claim
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/asleep-since": "2026-12-02T10:00:00.000Z",
+      "offmenu.dev/idle-minutes": "60",
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes-pv1",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "notes-pv1",
+    "namespace": "notes-pv1"
+  },
+  "spec": {
+    "revisionHistoryLimit": 3,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "notes-pv1"
+      }
+    },
+    "strategy": {
+      "type": "Recreate"
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app.kubernetes.io/name": "notes-pv1",
+          "app.kubernetes.io/part-of": "offmenu"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "env": [
+              {
+                "name": "DATABASE_URL",
+                "value": "postgresql://app@127.0.0.1:5432/app"
+              }
+            ],
+            "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/notes-pv1@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "web",
+            "ports": [
+              {
+                "containerPort": 8080,
+                "name": "http"
+              }
+            ],
+            "readinessProbe": {
+              "periodSeconds": 5,
+              "tcpSocket": {
+                "port": "http"
+              }
+            },
+            "resources": {
+              "limits": {
+                "cpu": "500m",
+                "ephemeral-storage": "1Gi",
+                "memory": "256Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "ephemeral-storage": "100Mi",
+                "memory": "128Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/tmp",
+                "name": "tmp"
+              }
+            ]
+          }
+        ],
+        "dnsConfig": {
+          "nameservers": [
+            "10.22.0.53"
+          ],
+          "options": [
+            {
+              "name": "ndots",
+              "value": "5"
+            }
+          ],
+          "searches": [
+            "notes-pv1.svc.cluster.local",
+            "svc.cluster.local",
+            "cluster.local"
+          ]
+        },
+        "dnsPolicy": "None",
+        "enableServiceLinks": false,
+        "initContainers": [
+          {
+            "args": [
+              "18"
+            ],
+            "command": [
+              "/bin/sh",
+              "-c",
+              "set -eu\nMAJOR=$1\nBASE=/var/lib/offmenu/postgres\nfor v in \"$BASE\"/*/PG_VERSION; do\n  [ -f \"$v\" ] || continue\n  other=$(basename \"$(dirname \"$v\")\")\n  [ \"$other\" = \"$MAJOR\" ] && continue\n  if [ -s \"$PGDATA/PG_VERSION\" ] && [ -f \"$BASE/upgrade-$other-to-$MAJOR/done\" ]; then continue; fi\n  echo \"offmenu-postgres: $BASE/$other holds the data of Postgres $other and this pod runs Postgres $MAJOR without a finished upgrade from it. Refusing to start: run the platform's upgrade or rollback.\" >&2\n  exit 1\ndone\nexec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c port=5432 -c shared_buffers=32MB -c max_connections=20 -c max_wal_size=256MB -c min_wal_size=32MB",
+              "offmenu-postgres"
+            ],
+            "env": [
+              {
+                "name": "PGDATA",
+                "value": "/var/lib/offmenu/postgres/18"
+              },
+              {
+                "name": "POSTGRES_USER",
+                "value": "app"
+              },
+              {
+                "name": "POSTGRES_DB",
+                "value": "app"
+              },
+              {
+                "name": "POSTGRES_HOST_AUTH_METHOD",
+                "value": "trust"
+              }
+            ],
+            "image": "docker.io/library/postgres:18.7-alpine@sha256:75dcac3dfb1cd01ca3536910bbc84128759362f8b118bf8c55b38a94f68f3b73",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "postgres",
+            "resources": {
+              "limits": {
+                "cpu": "250m",
+                "ephemeral-storage": "128Mi",
+                "memory": "192Mi"
+              },
+              "requests": {
+                "cpu": "50m",
+                "ephemeral-storage": "32Mi",
+                "memory": "96Mi"
+              }
+            },
+            "restartPolicy": "Always",
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "startupProbe": {
+              "exec": {
+                "command": [
+                  "pg_isready",
+                  "-q",
+                  "-h",
+                  "127.0.0.1",
+                  "-p",
+                  "5432",
+                  "-U",
+                  "app",
+                  "-d",
+                  "app"
+                ]
+              },
+              "failureThreshold": 150,
+              "periodSeconds": 2,
+              "timeoutSeconds": 5
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/var/lib/offmenu",
+                "name": "data"
+              },
+              {
+                "mountPath": "/var/run/postgresql",
+                "name": "postgres-run"
+              },
+              {
+                "mountPath": "/tmp",
+                "name": "postgres-tmp"
+              }
+            ]
+          }
+        ],
+        "securityContext": {
+          "fsGroup": 10001,
+          "fsGroupChangePolicy": "OnRootMismatch",
+          "runAsGroup": 10001,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 60,
+        "volumes": [
+          {
+            "emptyDir": {
+              "sizeLimit": "128Mi"
+            },
+            "name": "tmp"
+          },
+          {
+            "name": "data",
+            "persistentVolumeClaim": {
+              "claimName": "data"
+            }
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "1Mi"
+            },
+            "name": "postgres-run"
+          },
+          {
+            "emptyDir": {
+              "sizeLimit": "64Mi"
+            },
+            "name": "postgres-tmp"
+          }
+        ]
+      }
+    }
+  }
+}

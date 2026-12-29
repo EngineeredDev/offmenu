@@ -1,0 +1,24 @@
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-users"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "wildcard-group-offmenu-users-42375e60",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-users",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

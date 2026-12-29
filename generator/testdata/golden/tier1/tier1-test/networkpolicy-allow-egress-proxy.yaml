@@ -1,0 +1,41 @@
+{
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "NetworkPolicy",
+  "metadata": {
+    "name": "allow-egress-proxy",
+    "namespace": "tier1-test"
+  },
+  "spec": {
+    "egress": [
+      {
+        "ports": [
+          {
+            "port": 3128,
+            "protocol": "TCP"
+          },
+          {
+            "port": 3129,
+            "protocol": "TCP"
+          }
+        ],
+        "to": [
+          {
+            "podSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "offmenu-egress-proxy"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "podSelector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "tier1-test"
+      }
+    },
+    "policyTypes": [
+      "Egress"
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+        # - gcp/token: audience the workload pool, exchanged at STS for the bucket grants.

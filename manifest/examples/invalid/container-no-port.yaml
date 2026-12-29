@@ -1,0 +1,11 @@
+# Breaks one rule: A container web app without a port.
+name: container-no-port
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+access:
+  groups:
+    - offmenu-users

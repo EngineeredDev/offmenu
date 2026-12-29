@@ -1,0 +1,2 @@
+    # ---- Twingate: none ----------------------------------------------------
+    # The identity provider writes no TwingateResource or TwingateResourceAccess; [namespace] refuses both anywhere.

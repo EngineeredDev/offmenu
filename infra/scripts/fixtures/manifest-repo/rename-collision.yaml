@@ -1,0 +1,12 @@
+# Fixture: replaces apps/notes.yaml, renaming the app to a name main already uses.
+name: static-test
+description: SQLite and Litestream acceptance app for the tests.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+database: sqlite

@@ -1,0 +1,91 @@
+# Atlas, a made-up tier 1 app that uses every part of the manifest: the fixture of the generator and recipe tests.
+#
+# One pod: web (this container), the worker process, a release step (migrate the database, then create
+# the first team and project), Postgres, Redis and RabbitMQ beside them. Atlas trusts the X-User-Id, X-User
+# and X-User-Groups that Envoy sets from the verified token, and enrolls a group member on the first visit.
+name: atlas
+description: Atlas, a made-up review tool, web and worker in one pod.
+owner: olivia@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 4001
+command:
+  - ./bin/start.sh
+  - web
+processes:
+  worker:
+    command:
+      - ./bin/start.sh
+      - worker
+    resources: medium
+# Every pod start: run the migrations, then the idempotent bootstrap, which checks SERVER_URL against its
+# own address, so it gets that value for its own process only.
+release:
+  command:
+    - /bin/sh
+    - '-c'
+    - './bin/migrate.sh && SERVER_URL=https://bootstrap.atlas.example node bin/bootstrap.js bootstrap --email olivia@example.org --name "Atlas owner"'
+env:
+  NODE_ENV: production
+  LOG_LEVEL: info
+  PORT: '4001'
+  APP_DATABASE_URL: postgresql://app@127.0.0.1:5432/app
+  PG_POOL_MAX: '5'
+  AMQP_QUEUE_PREFIX: atlas
+  SERVER_URL: https://atlas.offmenu.int
+  WILDCARD_DOMAINS: atlas.offmenu.int
+  SESSION_DOMAIN: ''
+  ASSETS_BASE_URL: ''
+  EMAIL_ENABLED: 'false'
+  FILES_BUCKET: offmenu-files-atlas-not-a-google-project
+  AWS_ENDPOINT_URL_S3: https://storage.googleapis.com
+  S3_REGION: auto
+  S3_FORCE_PATH_STYLE: 'false'
+  AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+  AWS_EC2_METADATA_DISABLED: 'true'
+  # Sign-in by header. Safe only because Envoy verifies every request's token, removes any client-sent X-User,
+  # X-User-Id and X-User-Groups before routing, and is the only thing that can reach the pod.
+  HEADER_SIGN_IN_ENABLED: 'true'
+  HEADER_SIGN_IN_SOURCE: headers
+  HEADER_SIGN_IN_TENANT_HOST: offmenu.twingate.example
+  HEADER_SIGN_IN_GROUP: offmenu-users
+  # A first visit by a member creates their account, in this team and with these projects.
+  HEADER_SIGN_IN_ENROLLMENT_ENABLED: 'true'
+  HEADER_SIGN_IN_ENROLLMENT_TEAM_ID: '3'
+  HEADER_SIGN_IN_ENROLLMENT_PROJECT_IDS: '1'
+  GITHUB_APP_ID: '1000001'
+  GITHUB_APP_URL: https://github.com/apps/atlas-example
+  # A preload, as a data: URL (URL-decode it to read it): Node's NODE_USE_ENV_PROXY covers fetch and
+  # the default agents only; the AWS SDK makes its own agent, which would connect directly and be
+  # refused. Every new http/https Agent gets proxyEnv: process.env, so those go through HTTPS_PROXY too.
+  NODE_OPTIONS: '--import=data:text/javascript,import%20http%20from%20%22node%3Ahttp%22%3Bimport%20https%20from%20%22node%3Ahttps%22%3Bimport%7BsyncBuiltinESMExports%7Dfrom%22node%3Amodule%22%3Bfor(const%20m%20of%5Bhttp%2Chttps%5D)%7Bconst%20A%3Dm.Agent%3Bm.Agent%3Dclass%20extends%20A%7Bconstructor(o%3D%7B%7D)%7Bsuper(%7BproxyEnv%3Aprocess.env%2C...o%7D)%7D%7D%7DsyncBuiltinESMExports()%3B'
+access:
+  groups:
+    - offmenu-users
+  # A CI job on a headless Client.
+  serviceAccounts:
+    - U2VydmljZUFjY291bnQ6MDAwMDAwMDAtMTExMS00MjIyLTgzMzMtNDQ0NDQ0NDQ0NDQ0
+# groups: true needs a code owner (the gate holds it; tier 1 does anyway).
+identity:
+  id: true
+  groups: true
+resources: medium
+services:
+  postgres: 18
+  redis: 7
+  rabbitmq: 4
+egress:
+  hosts:
+    - offmenu-files-atlas-not-a-google-project.storage.googleapis.com
+    - api.github.com
+secrets:
+  - ENCRYPTION_KEY
+  - SERVER_SESSION_SECRET
+  - AWS_ACCESS_KEY_ID
+  - AWS_SECRET_ACCESS_KEY
+  - GITHUB_APP_PRIVATE_KEY
+  - GITHUB_WEBHOOK_SECRET
+secretsEnv: true
+bucket: true

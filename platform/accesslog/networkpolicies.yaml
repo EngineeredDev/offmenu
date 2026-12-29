@@ -1,0 +1,102 @@
+# Namespace offmenu-access-log. Default deny both ways; nothing may connect to the collector (it
+# serves nothing). It may reach DNS, the API server and public HTTPS (sts.googleapis.com and
+# storage.googleapis.com; NetworkPolicy cannot match DNS names). Dataplane V2 evaluates policy
+# after Service translation, so rules name pods and addresses, never Service IPs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-access-log
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Same rule as platform/flux/networkpolicies.yaml: kube-dns and node-local-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: offmenu-access-log
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The `kubernetes` Service (10.22.0.1:443) translates to the control plane's private endpoint
+# 10.20.0.2:443, the address platform/flux and platform/envoy use too. If it changes, change all.
+# pods/log is served by the API server (which fetches it from the kubelet itself), so the
+# collector never connects to the node or to Envoy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: offmenu-access-log
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-access-log
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.2/32
+      ports:
+        - protocol: TCP
+          port: 443
+---
+# Google APIs on TCP 443 at public addresses only: the same exceptions as the baseline's
+# allow-public-egress, so the metadata server (169.254.0.0/16), the cluster's ranges and every
+# private range stay closed. The collector authenticates with its projected token (STS), not
+# through the metadata server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-google-egress
+  namespace: offmenu-access-log
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-access-log
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.88.99.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+      ports:
+        - protocol: TCP
+          port: 443

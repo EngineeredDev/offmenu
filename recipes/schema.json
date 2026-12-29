@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "recipe.yaml of a recipe. Closed at every level: an unknown field is an error. recipes/recipes.ts checks it with the keywords its checker implements; recipes.test.ts checks that every object is closed.",
+  "title": "offmenu recipe",
+  "description": "What a recipe is and how to install it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "name", "title", "summary", "version", "upstream", "image", "signIn"],
+  "properties": {
+    "format": {
+      "description": "The recipe format, 1. A recipe with a later format needs a newer platform repository: update this repository (git pull).",
+      "const": 1
+    },
+    "name": {
+      "description": "The recipe's name: an app name (2 to 20 lowercase letters, digits and single hyphens, starting with a letter), not one the platform reserves, equal to the folder's name.",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 20,
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "allOf": [
+        {
+          "description": "This name is reserved for the platform.",
+          "not": {
+            "enum": ["admin", "api", "auth", "cert-manager", "default", "echo", "gatekeeper-system", "kyverno", "litestream", "localhost", "login", "mail", "platform", "postgres", "registry", "sso", "static", "static-base", "status", "system", "whoami", "whoami-debug", "wpad", "www", "testdata"]
+          }
+        },
+        {
+          "description": "Names starting with kube-, gke-, gmp-, offmenu, twingate, envoy or flux are reserved for the platform.",
+          "not": { "type": "string", "pattern": "^(kube-|gke-|gmp-|offmenu|twingate|envoy|flux)" }
+        }
+      ]
+    },
+    "title": {
+      "description": "The tool's name for people, one line of 1 to 60 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^\\S(.*\\S)?$",
+      "allOf": [{ "$ref": "#/$defs/noControl" }]
+    },
+    "summary": {
+      "description": "What the tool is, one line of 1 to 200 characters. It becomes the manifest's description unless the installer gives --description.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^\\S(.*\\S)?$",
+      "allOf": [{ "$ref": "#/$defs/noControl" }]
+    },
+    "version": {
+      "description": "The recipe's own version, a whole number from 1. Every change to the recipe adds one.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "upstream": {
+      "description": "Where the tool comes from: homepage, source, license, docs, checkedOn.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["homepage", "source", "license", "docs", "checkedOn"],
+      "properties": {
+        "homepage": { "$ref": "#/$defs/httpsUrl" },
+        "source": { "$ref": "#/$defs/httpsUrl" },
+        "license": {
+          "description": "The licence of the image's contents, an SPDX identifier such as Apache-2.0.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.+-]{1,64}$"
+        },
+        "docs": {
+          "description": "The pages that confirm how the tool signs people in (or that it has no accounts), 1 to 5 https:// addresses.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/httpsUrl" }
+        },
+        "checkedOn": {
+          "description": "The day those pages were read, 'YYYY-MM-DD' in quotes.",
+          "type": "string",
+          "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+        }
+      }
+    },
+    "image": {
+      "description": "The upstream image, pinned by digest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "tag", "digest", "platforms"],
+      "properties": {
+        "repository": {
+          "description": "The image's repository, <registry host>/<path> in lower case with no tag and no digest, such as docker.io/grafana/grafana.",
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(/[a-z0-9]+([._-][a-z0-9]+)*)+$"
+        },
+        "tag": {
+          "description": "The Docker tag the digest was read from, for people: install never pulls by tag. A released version, not latest.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$",
+          "allOf": [{ "description": "latest moves; name the released version the digest was read from.", "not": { "const": "latest" } }]
+        },
+        "digest": {
+          "description": "The image's digest, sha256:<64 lowercase hex>: install never pulls by tag.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "platforms": {
+          "description": "The platforms the author checked in the image's index: linux/amd64, which every recipe lists (the cloud's nodes), and linux/arm64.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["linux/amd64", "linux/arm64"] },
+          "contains": { "const": "linux/amd64" }
+        },
+        "allowPaths": {
+          "description": "Files the image screen flags that the author looked at and accepts, 1 to 20 paths inside the image as the screen prints them (no leading /, no ..). README's Image section gives the reason for each.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 1024,
+            "pattern": "^[A-Za-z0-9._@+-]+(/[A-Za-z0-9._@+-]+)*$",
+            "allOf": [{ "description": "A path inside the image has no .. part.", "not": { "type": "string", "pattern": "(^|/)\\.\\.(/|$)" } }]
+          }
+        },
+        "sizeLimitMiB": {
+          "description": "The image contract's size limit for this recipe, 1024 to 2048 MiB (default 1024).",
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 2048
+        },
+        "smokeTest": {
+          "description": "false when the tool cannot listen without its services or secrets: install then does not run the image on the laptop first (default true).",
+          "type": "boolean"
+        }
+      }
+    },
+    "rolloutTimeoutSeconds": {
+      "description": "How long install waits for the rollout, 60 to 1800 seconds (default 300).",
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 1800
+    },
+    "signIn": {
+      "description": "How the tool knows the visitor: mode, and with mode header also headers, settings, autoCreate and localLogin.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "description": "header: the tool takes the visitor from a header Envoy sets; none: the tool has no accounts and Envoy's access rule is the only gate.",
+          "enum": ["header", "none"]
+        },
+        "headers": {
+          "description": "The headers the tool reads: X-User, X-User-Id, X-User-Groups. Only these three: Envoy sets them from the verified token and removes a client's copy.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "description": "Only the identity headers Envoy sets from the verified token and removes from a client's request.",
+            "enum": ["X-User", "X-User-Id", "X-User-Groups"]
+          }
+        },
+        "settings": {
+          "description": "The env names that make the tool trust the header and turn its own login off, 1 to 20; each is in the template's env.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$" }
+        },
+        "autoCreate": {
+          "description": "true: a visitor's first visit creates their account. A tool that cannot do this is not a recipe.",
+          "const": true
+        },
+        "localLogin": {
+          "description": "off: the tool has a password login and the settings turn it off; none: it has none.",
+          "enum": ["off", "none"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "header" } } },
+          "then": { "required": ["headers", "settings", "autoCreate", "localLogin"] }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "none" } } },
+          "then": {
+            "description": "With signIn.mode none the tool has no accounts: headers, settings, autoCreate and localLogin are not given.",
+            "properties": { "headers": false, "settings": false, "autoCreate": false, "localLogin": false }
+          }
+        }
+      ]
+    },
+    "access": {
+      "description": "What the recipe needs of access: requireGroup.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requireGroup"],
+      "properties": {
+        "requireGroup": {
+          "description": "true: install needs --group, and the template may use {{group}}, the first one.",
+          "const": true
+        }
+      }
+    },
+    "parameters": {
+      "description": "Values the installer may choose, 1 to 20, by key: a lowercase letter, then letters and digits, at most 32.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "additionalProperties": false,
+      "patternProperties": { "^[a-z][a-zA-Z0-9]{0,31}$": { "$ref": "#/$defs/parameter" } }
+    },
+    "secrets": {
+      "description": "How install obtains each secret of a tier 1 template, by name: an upper-case letter, then upper-case letters, digits or _, at most 64.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "additionalProperties": false,
+      "patternProperties": { "^[A-Z][A-Z0-9_]{0,63}$": { "$ref": "#/$defs/secret" } }
+    }
+  },
+  "$defs": {
+    "noControl": {
+      "description": "No control or invisible characters.",
+      "not": { "type": "string", "pattern": "[\\x00-\\x1f\\x7f-\\x9f\\u200b-\\u200f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]" }
+    },
+    "httpsUrl": {
+      "description": "An https:// address of at most 500 characters with no space.",
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[^\\s]*)?$",
+      "allOf": [{ "$ref": "#/$defs/noControl" }]
+    },
+    "parameter": {
+      "description": "A parameter: description and type; values with type enum; pattern with type string; default or required.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "type"],
+      "properties": {
+        "description": {
+          "description": "What the value is, one line of 1 to 200 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^\\S(.*\\S)?$",
+          "allOf": [{ "$ref": "#/$defs/noControl" }]
+        },
+        "type": {
+          "description": "enum, integer, email, host, url or string. host: a host name; url: an http(s) address with no query; email: any domain; string needs a pattern.",
+          "enum": ["enum", "integer", "email", "host", "url", "string"]
+        },
+        "values": {
+          "description": "With type enum: the allowed values, 1 to 20, each one line of 1 to 200 characters.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200, "allOf": [{ "$ref": "#/$defs/noControl" }] }
+        },
+        "pattern": {
+          "description": "With type string: the allowed values, a regular expression of at most 200 characters that starts with ^ and ends with $.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "pattern": "^\\^.*\\$$"
+        },
+        "default": {
+          "description": "The value used when the installer gives none, in quotes; it must fit the type.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "required": {
+          "description": "true: install refuses without the value. Without required and default the parameter is optional.",
+          "const": true
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "enum" } } },
+          "then": { "required": ["values"] },
+          "else": { "description": "values goes with type enum only.", "properties": { "values": false } }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "string" } } },
+          "then": { "required": ["pattern"] },
+          "else": { "description": "pattern goes with type string only.", "properties": { "pattern": false } }
+        },
+        {
+          "if": { "required": ["required"] },
+          "then": { "description": "A required parameter has no default.", "properties": { "default": false } }
+        }
+      ]
+    },
+    "secret": {
+      "description": "How install obtains one secret: from, description; bytes and encoding with from generate; if for a secret that exists only with an optional parameter.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "description"],
+      "properties": {
+        "from": {
+          "description": "generate: install makes a random value; person: the installer provides it with offmenu secret set.",
+          "enum": ["generate", "person"]
+        },
+        "bytes": {
+          "description": "With from generate: how many random bytes, 16 to 64.",
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 64
+        },
+        "encoding": {
+          "description": "With from generate: hex or base64.",
+          "enum": ["hex", "base64"]
+        },
+        "description": {
+          "description": "What it is and where the person gets it, one line of 1 to 200 characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^\\S(.*\\S)?$",
+          "allOf": [{ "$ref": "#/$defs/noControl" }]
+        },
+        "if": {
+          "description": "An optional parameter: the secret exists only when it is set.",
+          "type": "string",
+          "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["from"], "properties": { "from": { "const": "generate" } } },
+          "then": { "required": ["bytes", "encoding"] },
+          "else": { "description": "bytes and encoding go with from generate only.", "properties": { "bytes": false, "encoding": false } }
+        }
+      ]
+    }
+  }
+}

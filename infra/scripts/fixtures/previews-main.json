@@ -1,0 +1,486 @@
+{
+  "variables": {
+    "preview_static_slots": {
+      "value": [
+        "site-pv1",
+        "site-pv2",
+        "site-pv3",
+        "site-pv4",
+        "site-pv5"
+      ]
+    },
+    "preview_repositories": {
+      "value": {
+        "site": "123456789"
+      }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_iam_workload_identity_pool.previews[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "workload_identity_pool_id": "offmenu-github-previews",
+          "display_name": "offmenu pull request previews",
+          "description": "x",
+          "disabled": null,
+          "project": "not-a-google-project",
+          "timeouts": null
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool_provider.previews[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool_provider",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "workload_identity_pool_id": "offmenu-github-previews",
+          "workload_identity_pool_provider_id": "previews",
+          "project": "not-a-google-project",
+          "attribute_mapping": {
+            "google.subject": "\"repository_id/\" + assertion.repository_id + \"/run/\" + assertion.run_id",
+            "attribute.preview_repository_id": "assertion.repository_id"
+          },
+          "attribute_condition": "assertion.event_name == \"pull_request\" && assertion.base_ref == \"main\" && assertion.runner_environment == \"github-hosted\" && assertion.repository_id in [\"123456789\"] && assertion.job_workflow_ref == assertion.repository + \"/.github/workflows/offmenu-preview.yml@refs/heads/main\"",
+          "oidc": [
+            {
+              "issuer_uri": "https://token.actions.githubusercontent.com",
+              "allowed_audiences": null,
+              "jwks_json": null
+            }
+          ],
+          "aws": [],
+          "saml": [],
+          "x509": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_records[\"previews/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "name": "previews/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_previews[\"previews/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "managed_folder": "previews/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_records[\"preview-closed/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "name": "preview-closed/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_previews[\"preview-closed/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "managed_folder": "preview-closed/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_requests[\"site\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "name": "preview-requests/site/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_preview_requests[\"site\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "managed_folder": "preview-requests/site/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_request_writer[\"site\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "managed_folder": "preview-requests/site/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github-previews/attribute.preview_repository_id/123456789",
+          "role": "roles/storage.objectCreator",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.reaper_previews",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "managed_folder": "previews/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.reader/offmenu-reaper",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_slot[\"site-pv1\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "name": "site-pv1/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_reader[\"site-pv1\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv1/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/site-pv1/sa/fetcher",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_writer[\"site-pv1\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv1/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_slot[\"site-pv2\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "name": "site-pv2/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_reader[\"site-pv2\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv2/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/site-pv2/sa/fetcher",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_writer[\"site-pv2\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv2/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_slot[\"site-pv3\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "name": "site-pv3/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_reader[\"site-pv3\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv3/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/site-pv3/sa/fetcher",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_writer[\"site-pv3\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv3/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_slot[\"site-pv4\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "name": "site-pv4/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_reader[\"site-pv4\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv4/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/site-pv4/sa/fetcher",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_writer[\"site-pv4\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv4/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.preview_slot[\"site-pv5\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "name": "site-pv5/",
+          "force_destroy": false
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_reader[\"site-pv5\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv5/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/site-pv5/sa/fetcher",
+          "role": "roles/storage.objectViewer",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.preview_slot_writer[\"site-pv5\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-static-not-a-google-project",
+          "managed_folder": "site-pv5/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_preview_log[\"site\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-deploy-log-not-a-google-project",
+          "managed_folder": "site/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectCreator",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    }
+  ]
+}

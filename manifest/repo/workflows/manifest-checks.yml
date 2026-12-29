@@ -1,0 +1,51 @@
+# The merge gate of the manifest repository (offmenu). Built from the platform
+# repository (infra/scripts/manifest-repo-build.ts): change it there, then export again.
+#
+# pull_request_target runs this file and platform/ as they are on {{manifests.branch}}, never the PR's copy, so a
+# PR cannot rewrite its own gate. platform/manifest/gate.ts fetches the PR's commits as git
+# objects and reads them as data: nothing from the PR is checked out, imported or run, and no PR
+# text reaches a shell.
+# Reviews arrive through review-relay.yml: a pull_request_review workflow runs the PR's own copy of
+# its file, so that one only wakes this one (workflow_run always runs {{manifests.branch}}'s copy).
+#
+# Results: auto merges the exact checked head commit (squash). human comments with the reasons and
+# merges once a code owner approved that head commit. fail comments with what to fix and fails.
+name: manifest checks
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches: [{{manifests.branch}}]
+  workflow_run:
+    workflows: [manifest review relay]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: manifest-checks-${{ github.event.pull_request.number || github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request_target' || github.event.workflow_run.event == 'pull_request_review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write        # the squash merge
+      pull-requests: write   # read reviews, keep the one comment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: {{manifests.branch}}
+          fetch-depth: 0
+          # gate.ts fetches {{manifests.branch}} and refs/pull/<n>/head with these credentials. Only {{manifests.branch}}'s code
+          # runs in this job.
+          persist-credentials: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Check and merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node platform/manifest/gate.ts

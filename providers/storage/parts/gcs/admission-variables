@@ -1,0 +1,5 @@
+    - name: workloadPool
+      expression: "'{{sqlite.workloadPool}}'"
+    - name: gcpCredentials
+      expression: >-
+        '{"audience":"identitynamespace:{{sqlite.workloadPool}}:{{sqlite.workloadIdentityProvider}}","credential_source":{"file":"/var/run/offmenu/gcp/token"},"subject_token_type":"urn:ietf:params:oauth:token-type:jwt","token_url":"https://sts.googleapis.com/v1/token","type":"external_account"}'

@@ -1,0 +1,2 @@
+# serves nothing). It may reach DNS, the API server and public HTTPS (NetworkPolicy cannot match DNS
+# names). The local profile does not run it.

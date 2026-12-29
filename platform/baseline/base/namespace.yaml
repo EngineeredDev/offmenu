@@ -1,0 +1,16 @@
+# metadata.name is a placeholder: the overlay's `namespace:` field renames it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: app
+  labels:
+    app.kubernetes.io/part-of: offmenu
+    # Enforce a pinned version so a cluster upgrade cannot start rejecting pods that ran
+    # yesterday; warn and audit at `latest` so tighter future rules show up first as warnings.
+    # Raise the pinned version deliberately after reading the warnings.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

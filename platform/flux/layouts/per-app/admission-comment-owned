@@ -1,0 +1,6 @@
+#   [owned]       it may change or delete only objects its own Kustomization created, and write only objects that
+#                 will carry its labels:
+#  kustomize.toolkit.fluxcd.io/name is offmenu-app-<folder>, the folder being the
+#                 object's namespace (the Namespace's own name; for a Twingate object its app, or platform for
+#                 a wildcard grant), or the legacy offmenu-apps, and /namespace=flux-system. So no app's
+#                 Kustomization can touch another app's objects. This

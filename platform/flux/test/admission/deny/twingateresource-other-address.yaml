@@ -1,0 +1,40 @@
+# op: create
+# needs: none
+# expect: [twingate-resource]
+# why: address of another app
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResource",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/app": "hello",
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "hello",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "app-hello",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "address": "echo.offmenu.int",
+    "downstream": {
+      "port": 443,
+      "tlsMode": "TLS13"
+    },
+    "gatewayRef": {
+      "name": "twingate-gateway",
+      "namespace": "twingate-gateway"
+    },
+    "isBrowserShortcutEnabled": false,
+    "name": "offmenu-hello",
+    "type": "WebApp",
+    "upstream": {
+      "port": 80,
+      "tlsMode": "NONE"
+    }
+  }
+}

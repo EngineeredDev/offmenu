@@ -1,0 +1,27 @@
+# App #0, the portal. Every change to this file needs a code
+# owner's review, because the portal reads platform data for every app.
+#
+# platform: the first declared access. Only the app named portal may have it (manifest/schema.json).
+#   read     apps: gs://offmenu-manifests-…/portal/apps.json, the app index the publisher writes;
+#            deploys: the deploy log's object names (time and digest per deploy; never the
+#            deployer, whose address is inside the records, which it cannot read);
+#            visits: gs://offmenu-access-log-…/state/summary.json (last visit per app; no names).
+#   visitorGroups: Envoy passes the token's groups in X-User-Groups ("apps I can open").
+# Grants: infra/terraform/main/platform-readers.tf, from infra/scripts/platform-readers.ts.
+name: portal
+description: The offmenu portal. Shows who you are (whoami) and the apps you can open.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: web
+port: 8080
+access:
+  everyone: true
+platform:
+  read:
+    - apps
+    - deploys
+    - visits
+  visitorGroups: true

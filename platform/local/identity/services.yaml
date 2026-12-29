@@ -1,0 +1,44 @@
+# standin: the key set for Envoy, http://standin.offmenu-identity.svc.cluster.local/jwks.json (the
+# local profile's jwt.jwksUri). ClusterIP: reachable inside the cluster only, and the pod's network
+# policy admits Envoy's proxy pods only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: standin
+  namespace: offmenu-identity
+  labels:
+    app.kubernetes.io/name: standin
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: standin
+  ports:
+    - name: http
+      port: 80
+      targetPort: keys
+---
+# standin-browser: the only NodePort in the cluster. kind maps 127.0.0.1:<local.port> on the laptop
+# to node port 30080 (the kind configuration), so the browser listener is reachable from the
+# laptop's loopback only.
+#
+# externalTrafficPolicy Local keeps the client's source address: traffic from the port mapping
+# arrives from the kind network's gateway, and a pod that calls the node port keeps its pod address,
+# so the network policy can tell them apart. With Cluster both arrive as the node's pod-network
+# address (tested).
+apiVersion: v1
+kind: Service
+metadata:
+  name: standin-browser
+  namespace: offmenu-identity
+  labels:
+    app.kubernetes.io/name: standin
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: standin
+  ports:
+    - name: http
+      port: 80
+      targetPort: browser
+      nodePort: 30080

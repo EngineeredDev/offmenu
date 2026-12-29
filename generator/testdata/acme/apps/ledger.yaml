@@ -1,0 +1,38 @@
+# Tier 1: secrets, an outbound allowlist, services, processes, a release step and a bucket.
+name: ledger
+description: Acme finance ledger.
+owner: kim.ng@acme.example
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+command:
+  - ./bin/start
+  - web
+processes:
+  worker:
+    command:
+      - ./bin/start
+      - worker
+release:
+  command:
+    - ./bin/migrate
+env:
+  LOG_LEVEL: info
+access:
+  groups:
+    - Finance Team
+identity:
+  groups: true
+resources: medium
+services:
+  postgres: 18
+  redis: 8
+secrets:
+  - API_TOKEN
+secretsEnv: true
+egress:
+  hosts:
+    - api.acme.example
+bucket: true

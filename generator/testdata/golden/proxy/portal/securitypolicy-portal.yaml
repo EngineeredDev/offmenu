@@ -1,0 +1,57 @@
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "SecurityPolicy",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "portal",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "portal",
+    "namespace": "portal"
+  },
+  "spec": {
+    "jwt": {
+      "providers": [
+        {
+          "audiences": [
+            "offmenu"
+          ],
+          "claimToHeaders": [
+            {
+              "claim": "user.username",
+              "header": "X-User"
+            },
+            {
+              "claim": "user.groups",
+              "header": "X-User-Groups"
+            }
+          ],
+          "extractFrom": {
+            "headers": [
+              {
+                "name": "X-Twingate-GAT"
+              }
+            ]
+          },
+          "issuer": "twingate-example",
+          "name": "twingate-gat",
+          "remoteJWKS": {
+            "cacheDuration": "300s",
+            "failedRefetchDuration": "30s",
+            "uri": "https://offmenu.twingate.example/api/v1/jwk/ec"
+          }
+        }
+      ]
+    },
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "portal"
+      }
+    ]
+  }
+}

@@ -1,0 +1,392 @@
+[
+  {
+    "id": "A1",
+    "name": "GCP project ID",
+    "flags": "-F",
+    "pattern": "not-a-google-project"
+  },
+  {
+    "id": "A2",
+    "name": "GCP project number",
+    "flags": "-F",
+    "pattern": "210987654321"
+  },
+  {
+    "id": "A3",
+    "name": "Region",
+    "flags": "-F",
+    "pattern": "us-central1"
+  },
+  {
+    "id": "A4",
+    "name": "Zone",
+    "flags": "-F",
+    "pattern": "us-central1-a"
+  },
+  {
+    "id": "A5",
+    "name": "Registry host",
+    "flags": "-E",
+    "pattern": "docker(\\\\)*\\.pkg(\\\\)*\\.dev"
+  },
+  {
+    "id": "A6",
+    "name": "Cluster name in the workload identity provider",
+    "flags": "-F",
+    "pattern": "clusters/offmenu"
+  },
+  {
+    "id": "A7",
+    "name": "Workload Identity pool",
+    "flags": "-E",
+    "pattern": "svc(\\\\)*\\.id(\\\\)*\\.goog"
+  },
+  {
+    "id": "A8",
+    "name": "Node service account",
+    "flags": "-F",
+    "pattern": "offmenu-nodes"
+  },
+  {
+    "id": "A9",
+    "name": "Project-wide groups named in docs",
+    "flags": "-F",
+    "pattern": "gcp-example-"
+  },
+  {
+    "id": "A10",
+    "name": "Network, router and NAT names",
+    "flags": "-E",
+    "pattern": "offmenu-(vpc|router|nat|subnet)"
+  },
+  {
+    "id": "A12",
+    "name": "Cloud NAT address",
+    "flags": "-F",
+    "pattern": "203.0.113.10"
+  },
+  {
+    "id": "A13",
+    "name": "Resource label `owner`",
+    "flags": "-F",
+    "pattern": "platform-owner"
+  },
+  {
+    "id": "A14",
+    "name": "Resource label `deployment`",
+    "flags": "-E",
+    "pattern": "deployment *[=:] *\"?offmenu"
+  },
+  {
+    "id": "A15",
+    "name": "Workload Identity pool for GitHub",
+    "flags": "-F",
+    "pattern": "offmenu-github"
+  },
+  {
+    "id": "A16",
+    "name": "Snapshot driver",
+    "flags": "-F",
+    "pattern": "pd.csi.storage.gke.io"
+  },
+  {
+    "id": "B1",
+    "name": "Bucket: manifests (Flux source, releases, sleep, archive, warnings, CI requests)",
+    "flags": "-E",
+    "pattern": "offmenu-manifests-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B2",
+    "name": "Bucket: static sites",
+    "flags": "-E",
+    "pattern": "offmenu-static-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B3",
+    "name": "Bucket: deploy log",
+    "flags": "-E",
+    "pattern": "offmenu-deploy-log-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B4",
+    "name": "Bucket: SQLite backups",
+    "flags": "-E",
+    "pattern": "offmenu-sqlite-backups-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B5",
+    "name": "Bucket: access log",
+    "flags": "-E",
+    "pattern": "offmenu-access-log-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B6",
+    "name": "Bucket: Terraform state",
+    "flags": "-E",
+    "pattern": "offmenu-tfstate-(not-a-google-project|\\$\\{)"
+  },
+  {
+    "id": "B7",
+    "name": "Bucket: tier 1 app files",
+    "flags": "-F",
+    "pattern": "offmenu-files-"
+  },
+  {
+    "id": "B8",
+    "name": "Cloud Storage endpoint",
+    "flags": "-E",
+    "pattern": "storage(\\\\)*\\.googleapis(\\\\)*\\.com"
+  },
+  {
+    "id": "B9",
+    "name": "Token exchange endpoint",
+    "flags": "-E",
+    "pattern": "sts(\\\\)*\\.googleapis(\\\\)*\\.com"
+  },
+  {
+    "id": "B10",
+    "name": "Other Google API hosts",
+    "flags": "-E",
+    "pattern": "(iam|iamcredentials|secretmanager|container|cloudbilling)(\\\\)*\\.googleapis"
+  },
+  {
+    "id": "B11",
+    "name": "OAuth scope URL",
+    "flags": "-E",
+    "pattern": "www(\\\\)*\\.googleapis(\\\\)*\\.com"
+  },
+  {
+    "id": "B12",
+    "name": "Metadata server",
+    "flags": "-E",
+    "pattern": "metadata\\.google\\.internal|169\\.254\\.169\\.25[24]"
+  },
+  {
+    "id": "B13",
+    "name": "Cloud Storage URL scheme",
+    "flags": "-F",
+    "pattern": "gs://"
+  },
+  {
+    "id": "B14",
+    "name": "Google's GitHub action",
+    "flags": "-F",
+    "pattern": "google-github-actions"
+  },
+  {
+    "id": "C1",
+    "name": "App domain",
+    "flags": "-E",
+    "pattern": "offmenu(\\\\)*[._]int"
+  },
+  {
+    "id": "C2",
+    "name": "Tenant host",
+    "flags": "-E",
+    "pattern": "twingate(\\\\)*\\.example"
+  },
+  {
+    "id": "C3",
+    "name": "Tenant network slug and token audience",
+    "flags": "-E",
+    "pattern": "(network|audience|audiences|aud)\"?:? *\\[?\"?offmenu\"?\\]?,?$|TENANT_NETWORK"
+  },
+  {
+    "id": "C4",
+    "name": "Key set path",
+    "flags": "-F",
+    "pattern": "/api/v1/jwk/ec"
+  },
+  {
+    "id": "C5",
+    "name": "Token issuer",
+    "flags": "-F",
+    "pattern": "twingate-example"
+  },
+  {
+    "id": "C6",
+    "name": "Token header",
+    "flags": "-i -F",
+    "pattern": "x-twingate-gat"
+  },
+  {
+    "id": "C7",
+    "name": "JWT provider name",
+    "flags": "-F",
+    "pattern": "twingate-gat"
+  },
+  {
+    "id": "C8",
+    "name": "Tenant API path",
+    "flags": "-F",
+    "pattern": "/api/graphql"
+  },
+  {
+    "id": "C9",
+    "name": "Twingate namespace and Gateway",
+    "flags": "-F",
+    "pattern": "twingate-gateway"
+  },
+  {
+    "id": "C10",
+    "name": "Wildcard resource",
+    "flags": "-F",
+    "pattern": "offmenu-wildcard"
+  },
+  {
+    "id": "C11",
+    "name": "Remote Network and Connector",
+    "flags": "-F",
+    "pattern": "offmenu-gke"
+  },
+  {
+    "id": "C12",
+    "name": "Gateway certificate authority",
+    "flags": "-F",
+    "pattern": "gateway-ca"
+  },
+  {
+    "id": "C13",
+    "name": "Group name",
+    "flags": "-F",
+    "pattern": "offmenu-users"
+  },
+  {
+    "id": "C14",
+    "name": "Built-in group",
+    "flags": "-w -F",
+    "pattern": "Everyone"
+  },
+  {
+    "id": "C15",
+    "name": "Twingate service account ID",
+    "flags": "-F",
+    "pattern": "U2VydmljZUFjY291bnQ6"
+  },
+  {
+    "id": "C17",
+    "name": "Other tenants named",
+    "flags": "-w -F",
+    "pattern": "corp"
+  },
+  {
+    "id": "C18",
+    "name": "Envoy proxy Service",
+    "flags": "-F",
+    "pattern": "envoy-offmenu"
+  },
+  {
+    "id": "D1",
+    "name": "GitHub owner",
+    "flags": "-F",
+    "pattern": "example-org"
+  },
+  {
+    "id": "D2",
+    "name": "Manifest repository",
+    "flags": "-F",
+    "pattern": "example-org/offmenu-manifests"
+  },
+  {
+    "id": "D3",
+    "name": "Manifest repository ID",
+    "flags": "-F",
+    "pattern": "900000000001"
+  },
+  {
+    "id": "D4",
+    "name": "Branch that publishes and deploys",
+    "flags": "-E",
+    "pattern": "refs/heads/main|branches: \\[main\\]|ref: main|BRANCH = \"main\"|--ref main|origin/main"
+  },
+  {
+    "id": "D5",
+    "name": "Workflow folder",
+    "flags": "-F",
+    "pattern": ".github/workflows"
+  },
+  {
+    "id": "D6",
+    "name": "CODEOWNERS",
+    "flags": "-F",
+    "pattern": "CODEOWNERS"
+  },
+  {
+    "id": "D7",
+    "name": "Bot login",
+    "flags": "-F",
+    "pattern": "[bot]"
+  },
+  {
+    "id": "D8",
+    "name": "GitHub API",
+    "flags": "-E",
+    "pattern": "api(\\\\)*\\.github(\\\\)*\\.com"
+  },
+  {
+    "id": "D9",
+    "name": "GitHub token issuer",
+    "flags": "-E",
+    "pattern": "token(\\\\)*\\.actions(\\\\)*\\.githubusercontent(\\\\)*\\.com"
+  },
+  {
+    "id": "D10",
+    "name": "Test repositories",
+    "flags": "-E",
+    "pattern": "offmenu-(static-test-app|denied-test-app|static-test-other)"
+  },
+  {
+    "id": "D11",
+    "name": "Test repository ID",
+    "flags": "-F",
+    "pattern": "900000000003"
+  },
+  {
+    "id": "D13",
+    "name": "GitHub user ID",
+    "flags": "-F",
+    "pattern": "100000001"
+  },
+  {
+    "id": "E1",
+    "name": "Owner email",
+    "flags": "-F",
+    "pattern": "olivia@example.org"
+  },
+  {
+    "id": "E2",
+    "name": "Owner email domain",
+    "flags": "-E",
+    "pattern": "@example(\\\\)*\\.org"
+  },
+  {
+    "id": "F1",
+    "name": "Annotation prefix",
+    "flags": "-E",
+    "pattern": "offmenu(\\\\)*\\.dev"
+  },
+  {
+    "id": "F2",
+    "name": "First day of real reaper actions",
+    "flags": "-F",
+    "pattern": "2027-01-25"
+  },
+  {
+    "id": "F5",
+    "name": "Kubeconfig and local state folder",
+    "flags": "-E",
+    "pattern": "\\.local/state/offmenu|\"\\.local\", \"state\", \"offmenu\""
+  },
+  {
+    "id": "F6",
+    "name": "Kube context default",
+    "flags": "-E",
+    "pattern": "kube-context|context[=: ]+\"?offmenu"
+  },
+  {
+    "id": "F7",
+    "name": "Snapshot classes",
+    "flags": "-E",
+    "pattern": "offmenu-(archive|backup)"
+  }
+]

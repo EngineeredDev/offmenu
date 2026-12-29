@@ -1,0 +1,23 @@
+# The build context is the repository root (docker build -f portal/Dockerfile .). Only the portal's
+# modules, the Cloud Storage store (providers/storage), the loader and the configuration it reads go into
+# the image (Dockerfile COPY); keep tests, fixtures and everything else out of the build context. The list
+# is what portal/server.ts imports and reads, transitively (image.test.ts checks it).
+*
+!portal/server.ts
+!portal/portal.ts
+!portal/data.ts
+!portal/catalog.ts
+!portal/security.ts
+!portal/warnings.ts
+!portal/refusals.ts
+!recipes/fill.ts
+!recipes/catalog.json
+!config/load.ts
+!generator/records.ts
+!generator/platform.json
+!providers/storage/gcs.ts
+!providers/storage/types.ts
+!providers/storage/s3.ts
+!providers/storage/sigv4.ts
+!providers/storage/probe.ts
+!providers/storage/sts.ts

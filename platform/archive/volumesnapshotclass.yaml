@@ -1,0 +1,22 @@
+# The class of the reaper's archive snapshots.
+# Applied once by an administrator: kubectl --context offmenu apply -f platform/archive/volumesnapshotclass.yaml
+#
+# GKE ships the CSI snapshot CRDs (volumesnapshots, volumesnapshotcontents, volumesnapshotclasses
+# in snapshot.storage.k8s.io) but no class. The claims of sqlite
+# apps are standard-rwo, provisioned by pd.csi.storage.gke.io, so a snapshot is a Compute Engine
+# disk snapshot in the project, created by GKE's CSI driver (not Terraform).
+# - deletionPolicy Retain: deleting the VolumeSnapshot or the app's namespace keeps the disk
+#   snapshot; only reaper/act.ts --delete (after the final notice) sets Delete on the content first.
+# - storage-locations: the region, like the backup bucket.
+# - labels: the project's three labels on the disk snapshot.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: offmenu-archive
+  labels:
+    app.kubernetes.io/part-of: offmenu
+driver: pd.csi.storage.gke.io
+deletionPolicy: Retain
+parameters:
+  storage-locations: us-central1
+  labels: deployment=offmenu,keep=true,owner=platform-owner

@@ -1,0 +1,10 @@
+name: {{name}}
+description: A starter static site.
+owner: {{owner}}
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  users:
+    - {{owner}}

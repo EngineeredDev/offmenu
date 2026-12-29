@@ -1,0 +1,4 @@
+              - serviceAccountToken:
+                  path: aws/token
+                  audience: {{render.s3Audience}}
+                  expirationSeconds: 3600

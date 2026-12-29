@@ -1,0 +1,19 @@
+# The class of the daily backups and the other maintenance snapshots of apps with services.
+# Applied once by an administrator with this folder.
+#
+# Same driver, region and labels as offmenu-archive (platform/archive/volumesnapshotclass.yaml), but
+# deletionPolicy Delete: deleting the VolumeSnapshot deletes its disk snapshot, so the backup job
+# keeps a retention with VolumeSnapshot rights alone (no right on the cluster-wide
+# VolumeSnapshotContents). An archive snapshot stays in offmenu-archive (Retain): deleting an app's
+# namespace keeps that one, and deletes these.
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: offmenu-backup
+  labels:
+    app.kubernetes.io/part-of: offmenu
+driver: pd.csi.storage.gke.io
+deletionPolicy: Delete
+parameters:
+  storage-locations: us-central1
+  labels: deployment=offmenu,keep=true,owner=platform-owner

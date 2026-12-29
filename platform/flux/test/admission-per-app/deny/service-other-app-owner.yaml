@@ -1,0 +1,34 @@
+# op: create
+# needs: static-test
+# expect: [owned]
+# why: app notes's Kustomization writing into static-test (its owner label names notes)
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "owner@example.com"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-app-notes",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "intruder-dryrun",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "http",
+        "port": 80,
+        "targetPort": "http"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "static-test"
+    },
+    "type": "ClusterIP"
+  }
+}

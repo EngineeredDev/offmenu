@@ -1,0 +1,579 @@
+#!/bin/sh
+# offmenu-fetch: the content fetcher of a `type: static` app pod. Runs as the
+# native sidecar `fetch` beside nginx, from the same image. BusyBox (sh, nc, tar, sha256sum, xxd) and
+# the openssl command for TLS; no other runtime.
+#
+#   offmenu-fetch <bucket> <app>          poll forever (the pod)
+#   offmenu-fetch <bucket> <app> <storage endpoint>   the same against a Cloud Storage JSON API at
+#                                         that address, with no token exchange and no Authorization
+#                                         header (the local profile's emulator;
+#                                         the endpoint is http(s)://<host>[:<port>], nothing else)
+#   offmenu-fetch <bucket> <app> <storage endpoint> s3|s3-vhost   the same against an S3 server:
+#                                         s3 addresses <endpoint>/<bucket>/<key>,
+#                                         s3-vhost <bucket>.<endpoint host>/<key>. Unsigned unless
+#                                         AWS_ROLE_ARN is set; then signed (below)
+#   offmenu-fetch ... sha256:<64 hex>  any form above, pinned: serve only the
+#                                         release with that digest, never what current.json names (a
+#                                         static preview serves exactly its record's site)
+#   offmenu-fetch --check-tar <file.tar.gz>   only the archive checks, exit 0 if accepted (tests)
+#   offmenu-fetch --sign-v4 <method> <path> <region> <service> <amz date> <payload sha256> <name:value>...
+#                                         only the Signature Version 4 header for that request, with the
+#                                         key in OFFMENU_SIGN_KEY_ID and OFFMENU_SIGN_SECRET (tests)
+#
+# Every ~30 s it reads gs://<bucket>/<app>/current.json, the pointer the deployer writes last:
+#   {"digest":"<sha256 of the tarball, 64 hex>", ...}
+# If the digest is not what is served, it downloads gs://<bucket>/<app>/releases/<digest>.tar.gz,
+# checks the sha256 and the archive (size, entry types, paths), unpacks it into a fresh folder on
+# the shared emptyDir and switches /site/current to it with one rename (atomic for nginx). A
+# rejected digest is not retried until the pointer changes. /site/status.json says what is served
+# and the last error (`offmenu status` reads it). /site/current is the nginx root; nothing else
+# under /site is served.
+#
+# Google access without a key or the metadata server, as Litestream does:
+# the projected ServiceAccount token at $GCP/token is exchanged at
+# sts.googleapis.com for a federated access token, with the audience read from the platform's
+# credential file $GCP/credentials.json. The pod's identity holds only roles/storage.objectViewer
+# on the managed folder <app>/ (infra/terraform/main/static.tf). With a storage endpoint (third
+# argument) none of that happens: the emulator takes no credentials.
+#
+# The same two objects, by GET.
+# In the local profile the pod has no credential and reads unsigned. In the cloud profile the pod has the
+# projected token $AWS_WEB_IDENTITY_TOKEN_FILE (the volume `aws`) and AWS_REGION, AWS_ROLE_ARN and
+# AWS_ENDPOINT_URL_STS in its environment: it exchanges the token for a session at that STS
+# (AssumeRoleWithWebIdentity, an unsigned request) and signs each GET with AWS Signature Version 4
+# (HMAC-SHA256 built from sha256sum, below). The role reads <bucket>/<app>/ only (the installation's policy).
+#
+# Every request goes through http() below, never wget: one HTTP/1.0
+# request to the host the URL names, over `openssl s_client` with the certificate and the host name
+# verified (https) or `nc` (plain http, the local profile), and any answer but 2xx is an error. A 3xx is
+# never followed, so no token, session, signature or request body ever goes to another host. BusyBox wget
+# follows every redirect and resends its headers and body, which is why it is not used. The request is
+# written to the client's stdin by shell builtins, so no credential is in any process's arguments.
+set -eu
+# BusyBox ash has pipefail.
+# shellcheck disable=SC3040
+set -o pipefail
+umask 022
+
+SITE=${OFFMENU_SITE:-/site}
+GCP=${OFFMENU_GCP:-/var/run/offmenu/gcp}
+INTERVAL=${OFFMENU_INTERVAL:-30}
+MAX_TARBALL=$((128 * 1024 * 1024))
+# Small answers (current.json, the token exchanges) are kept under /tmp, a 16 MiB emptyDir, so each
+# has a cap enforced while reading; a release goes straight to the site volume. A release's whole transfer may take
+# TARBALL_SECONDS: 128 MiB in 15 minutes is about 150 KB/s, a slow link's rate; a small answer gets 60 s, an
+# exchange 20 s.
+SMALL_MAX=$((1024 * 1024))
+EXCHANGE_MAX=65536
+TARBALL_SECONDS=900
+MAX_UNPACKED=$((256 * 1024 * 1024))
+MAX_ENTRIES=20000
+WORK=${TMPDIR:-/tmp}/offmenu-fetch
+# The certificate authorities TLS trusts. Only the local test (test/fetch-http.test.ts) names another file;
+# admission pins the pod's environment.
+CA_FILE=${OFFMENU_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+CR=$(printf '\r')
+NL='
+'
+
+# ---- HTTP without redirects ------------------------------------------------------------------
+# The request http() sends, from its variables, by shell builtins only.
+h_request() {
+  printf '%s %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: offmenu-fetch\r\nConnection: close\r\n' "$h_method" "$h_path" "$h_authority"
+  if [ -n "$h_headers" ]; then
+    printf '%s\n' "$h_headers" | while IFS= read -r h_line; do printf '%s\r\n' "$h_line"; done
+  fi
+  [ -z "$h_body" ] || printf 'Content-Length: %s\r\n' "${#h_body}"
+  printf '\r\n'
+  [ -z "$h_body" ] || printf '%s' "$h_body"
+}
+
+# The answer's head, read from stdin one byte at a time (the shell's read builtin on a pipe), at most 100 lines of at
+# most 8 KiB each, into $WORK/headers; then the body, at most <max> + 1 bytes, straight into <output file>. The body
+# never passes through /tmp unless the output file is there (/tmp is a 16 MiB emptyDir).
+h_read() {
+  h_n=0
+  : >"$WORK/headers"
+  while IFS= read -r -n 8192 h_line; do
+    h_line=${h_line%"$CR"}
+    [ ${#h_line} -lt 8190 ] || break
+    if [ -z "$h_line" ]; then
+      [ "$h_n" -gt 0 ] || break
+      : >"$WORK/headers.end"
+      head -c $(($1 + 1)) >"$2"
+      return 0
+    fi
+    h_n=$((h_n + 1))
+    [ "$h_n" -le 100 ] || break
+    printf '%s\n' "$h_line" >>"$WORK/headers"
+  done
+  return 0
+}
+
+# http <method> <url> <output file> <max body bytes> <headers, one "Name: value" per line, or ""> <body or ""> [<timeout s>]
+# Sends one request to exactly the URL's host and port and writes the answer's body to the output file, while it
+# reads, and never more than <max> + 1 bytes of it. Sets HTTP_STATUS (the 3 digits, or "") and HTTP_ERR, and returns
+# 1 unless the answer is 2xx with its whole body. HTTP_CUT is "yes" when the transfer was cut off (the client failed,
+# or the body is shorter than its Content-Length, or <output file> is a release and the answer named no length):
+# the caller may retry, the content was never judged. The client's whole transfer is limited to <timeout s>
+# (HTTP_TIMEOUT when absent).
+http() {
+  h_method=$1 h_url=$2 h_out=$3 h_max=$4 h_headers=$5 h_body=$6 h_time=${7:-$HTTP_TIMEOUT}
+  HTTP_STATUS="" HTTP_ERR="" HTTP_CUT=""
+  h_scheme=${h_url%%://*}
+  h_rest=${h_url#*://}
+  h_authority=${h_rest%%/*}
+  case "$h_rest" in */*) h_path="/${h_rest#*/}" ;; *) h_path=/ ;; esac
+  h_host=${h_authority%:*}
+  if [ "$h_host" = "$h_authority" ]; then h_port=""; else h_port=${h_authority##*:}; fi
+  case "$h_scheme" in
+    https) h_port=${h_port:-443} ;;
+    http) h_port=${h_port:-80} ;;
+    *) HTTP_ERR="not an http(s) address: $h_url"; return 1 ;;
+  esac
+  rm -f "$WORK/request" "$WORK/headers" "$WORK/headers.end" "$WORK/client.status" "$WORK/answer" "$h_out"
+  if [ "$h_scheme" = https ]; then
+    (
+      umask 077
+      {
+        h_rc=0
+        h_request | timeout "$h_time" openssl s_client -quiet -connect "$h_host:$h_port" -servername "$h_host" \
+          -verify_hostname "$h_host" -verify_return_error -CAfile "$CA_FILE" 2>"$WORK/client.err" || h_rc=$?
+        echo "$h_rc" >"$WORK/client.status"
+      } | h_read "$h_max" "$h_out"
+    ) || true
+  else
+    # BusyBox nc closes the connection when its stdin ends, so the request goes from a file (mode 0600, deleted at
+    # once) through a shell nc runs on the socket, which copies the answer into a FIFO that h_read reads.
+    # No open of the FIFO ever blocks. The read-write open (fd 4) needs no other end; with it held, the
+    # read-only open (fd 5) has a writer and returns at once. The background job inherits fd 4 and holds it until it
+    # ends, so h_read sees the end of the answer exactly when the job ends: when nc ends, at the latest when timeout
+    # stops it, whether or not nc ever connected.
+    (umask 077; h_request >"$WORK/request"; mkfifo "$WORK/answer")
+    (
+      umask 077
+      exec 4<>"$WORK/answer" 5<"$WORK/answer"
+      {
+        exec 5<&-
+        h_rc=0
+        timeout "$h_time" nc "$h_host" "$h_port" -e /bin/sh -c 'cat "$0" && exec cat >"$1"' "$WORK/request" "$WORK/answer" \
+          2>"$WORK/client.err" || h_rc=$?
+        echo "$h_rc" >"$WORK/client.status"
+      } &
+      exec 4>&-
+      # Only the local test (test/fetch-limits.test.ts) slows the reader here, so the background job surely ends first.
+      [ -z "${OFFMENU_TEST_SLOW_READER:-}" ] || sleep "$OFFMENU_TEST_SLOW_READER"
+      h_read "$h_max" "$h_out" <&5
+      exec 5<&-
+      wait
+    ) || true
+    rm -f "$WORK/request" "$WORK/answer"
+  fi
+  h_rc=$(cat "$WORK/client.status" 2>/dev/null || echo 1)
+  if [ ! -s "$WORK/headers" ]; then
+    HTTP_ERR="no answer from $h_authority$(sed -n '$s/^/: /p' "$WORK/client.err" 2>/dev/null | tr -d '\r')"
+    HTTP_CUT=yes; rm -f "$h_out"; return 1
+  fi
+  HTTP_STATUS=$(head -n 1 "$WORK/headers" | sed -n 's/^HTTP\/1\.[01] \([0-9][0-9][0-9]\).*/\1/p')
+  h_length=$(sed -n 's/^[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ll][Ee][Nn][Gg][Tt][Hh]: *\([0-9][0-9]*\)$/\1/p' "$WORK/headers" | head -1)
+  # A length of more than 12 digits (beyond any cap here, and beyond what shell arithmetic compares
+  # safely) counts as no length; leading zeros go, so the comparison below is of two decimal strings.
+  [ ${#h_length} -le 12 ] || h_length=""
+  if [ -n "$h_length" ]; then
+    h_length=${h_length#"${h_length%%[!0]*}"}
+    h_length=${h_length:-0}
+  fi
+  case "$HTTP_STATUS" in
+    2??) ;;
+    3??) HTTP_ERR="$h_authority answered $HTTP_STATUS, a redirect, which is never followed"; rm -f "$h_out"; return 1 ;;
+    "") HTTP_ERR="$h_authority sent no HTTP status line"; rm -f "$h_out"; return 1 ;;
+    *) HTTP_ERR="$h_authority answered $HTTP_STATUS"; rm -f "$h_out"; return 1 ;;
+  esac
+  if [ ! -f "$WORK/headers.end" ]; then HTTP_ERR="$h_authority sent a malformed or oversized head"; rm -f "$h_out"; return 1; fi
+  h_got=$(($(wc -c <"$h_out")))
+  if [ "$h_got" -gt "$h_max" ]; then HTTP_ERR="larger than $h_max bytes"; rm -f "$h_out"; return 1; fi
+  # With a length, the answer is complete exactly when the body has that many bytes, whatever the
+  # client's exit status (OpenSSL 3's s_client exits 1 when a server closes without a TLS close_notify). The
+  # comparison is of strings, so it cannot fail open. Without a length, a non-zero exit means a cut-off transfer, and
+  # a release always needs a length.
+  if [ -n "$h_length" ]; then
+    if [ "$h_got" != "$h_length" ]; then
+      HTTP_ERR="the transfer from $h_authority was cut off ($h_got of $h_length bytes)"; HTTP_CUT=yes; rm -f "$h_out"; return 1
+    fi
+    return 0
+  fi
+  if [ "$h_rc" != 0 ]; then HTTP_ERR="the transfer from $h_authority was cut off (client exit $h_rc)"; HTTP_CUT=yes; rm -f "$h_out"; return 1; fi
+  if [ "$h_max" -gt "$SMALL_MAX" ]; then
+    HTTP_ERR="$h_authority named no Content-Length for a release, so a cut-off transfer could not be told apart"; HTTP_CUT=yes; rm -f "$h_out"; return 1
+  fi
+  return 0
+}
+
+log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*" >&2; }
+
+# ---- archive checks ------------------------------------------------------------------------
+# Reject before extracting: anything but regular files and folders (symlinks, hard links,
+# devices, fifos), absolute paths, any ".." component, too many entries, too many bytes once
+# unpacked. Then extract into an empty folder and check the tree again (no link, no special file,
+# no file with a second hard link), so a listing the checks misread still cannot leave a link.
+# Names are checked line by line; a name with a newline only adds lines, which are checked too.
+check_tar() {
+  tarball=$1
+  # head stops reading at the cap, so a bomb is never decompressed in full (gunzip then dies of
+  # SIGPIPE, which is expected here); only below the cap is the whole stream checked.
+  unpacked=$({ gunzip -c "$tarball" 2>/dev/null || true; } | head -c $((MAX_UNPACKED + 1)) | wc -c)
+  [ "$unpacked" -le "$MAX_UNPACKED" ] || { echo "more than $MAX_UNPACKED bytes unpacked"; return 1; }
+  gunzip -t "$tarball" 2>/dev/null || { echo "not a gzip file"; return 1; }
+  listing=$(tar -tvzf "$tarball" 2>&1) || { echo "not a tar archive"; return 1; }
+  # BusyBox tar warns (and would strip) on a leading "/"; any warning rejects the archive.
+  bad=$(printf '%s\n' "$listing" | grep '^tar: ' | head -1 || true)
+  [ -z "$bad" ] || { echo "a path outside the archive root or a malformed entry: $bad"; return 1; }
+  entries=$(printf '%s\n' "$listing" | wc -l)
+  [ "$entries" -le "$MAX_ENTRIES" ] || { echo "more than $MAX_ENTRIES entries"; return 1; }
+  bad=$(printf '%s\n' "$listing" | grep -v -e '^-' -e '^d' | head -1 || true)
+  [ -z "$bad" ] || { echo "not a regular file or folder: $bad"; return 1; }
+  bad=$(printf '%s\n' "$listing" | grep -F -e ' -> ' | head -1 || true)
+  [ -z "$bad" ] || { echo "a link: $bad"; return 1; }
+  names=$(tar -tzf "$tarball")
+  bad=$(printf '%s\n' "$names" | grep -e '^/' -e '^\.\.$' -e '^\.\./' -e '/\.\./' -e '/\.\.$' | head -1 || true)
+  [ -z "$bad" ] || { echo "a path outside the archive root: $bad"; return 1; }
+  return 0
+}
+
+check_tree() {
+  dir=$1
+  bad=$(find "$dir" ! -type f ! -type d | head -1)
+  [ -z "$bad" ] || { echo "not a regular file or folder after unpacking: ${bad#"$dir"/}"; return 1; }
+  bad=$(find "$dir" -type f -links +1 | head -1)
+  [ -z "$bad" ] || { echo "a hard link after unpacking: ${bad#"$dir"/}"; return 1; }
+  [ -f "$dir/index.html" ] || { echo "no index.html at the top"; return 1; }
+  return 0
+}
+
+# ---- AWS Signature Version 4 ----------------------------------------------------------------
+# hmac <hex key> <data>: HMAC-SHA256 (RFC 2104), hex, from sha256sum and xxd. The key and the data reach the
+# two programs on stdin only, never as arguments. A key longer than the block (64 bytes) is hashed first, as
+# RFC 2104 says; a shorter one is padded with zeros.
+hmac() {
+  m_key=$1 m_i=0 m_ipad="" m_opad=""
+  [ ${#m_key} -le 128 ] || m_key=$(printf '%s' "$m_key" | xxd -r -p | sha256sum | cut -d' ' -f1)
+  while [ $m_i -lt 128 ]; do
+    m_byte=${m_key:$m_i:2}
+    m_byte=$((0x${m_byte:-00}))
+    m_ipad="$m_ipad$(printf '%02x' $((m_byte ^ 0x36)))"
+    m_opad="$m_opad$(printf '%02x' $((m_byte ^ 0x5c)))"
+    m_i=$((m_i + 2))
+  done
+  m_inner=$({ printf '%s' "$m_ipad" | xxd -r -p; printf '%s' "$2"; } | sha256sum | cut -d' ' -f1)
+  printf '%s%s' "$m_opad" "$m_inner" | xxd -r -p | sha256sum | cut -d' ' -f1
+}
+hex() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'; }
+# sign_v4 <method> <path> <region> <service> <amz date> <payload sha256> <key id> <secret> <name:value>...
+# Prints the Authorization header's value. The path is already URI-encoded; no query string. Header
+# names are lowercased, values trimmed, and the list sorted by name (a name given twice is joined by ",").
+sign_v4() {
+  method=$1 path=$2 region=$3 service=$4 amz=$5 payload=$6 key_id=$7 secret=$8
+  shift 8
+  headers=$(for h in "$@"; do
+    name=$(printf '%s' "${h%%:*}" | tr 'A-Z' 'a-z')
+    value=$(printf '%s' "${h#*:}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]][[:space:]]*/ /g')
+    printf '%s:%s\n' "$name" "$value"
+  done | sort -s -t: -k1,1 | awk -F: '{ n = $1; v = substr($0, length(n) + 2); if (n == last) { line = line "," v } else { if (NR > 1) print line; line = n ":" v; last = n } } END { if (NR) print line }')
+  signed=$(printf '%s\n' "$headers" | cut -d: -f1 | tr '\n' ';' | sed 's/;$//')
+  day=${amz%%T*}
+  scope="$day/$region/$service/aws4_request"
+  request=$(printf '%s\n%s\n\n%s\n\n%s\n%s' "$method" "$path" "$headers" "$signed" "$payload")
+  hashed=$(printf '%s' "$request" | sha256sum | cut -d' ' -f1)
+  to_sign=$(printf 'AWS4-HMAC-SHA256\n%s\n%s\n%s' "$amz" "$scope" "$hashed")
+  k=$(hmac "$(hex "AWS4$secret")" "$day")
+  k=$(hmac "$k" "$region")
+  k=$(hmac "$k" "$service")
+  k=$(hmac "$k" aws4_request)
+  printf 'AWS4-HMAC-SHA256 Credential=%s/%s, SignedHeaders=%s, Signature=%s\n' "$key_id" "$scope" "$signed" "$(hmac "$k" "$to_sign")"
+}
+
+if [ "${1:-}" = "--hmac" ]; then
+  [ $# -eq 2 ] || { echo "usage: OFFMENU_HMAC_KEY_HEX=<hex> offmenu-fetch --hmac <data>" >&2; exit 2; }
+  hmac "${OFFMENU_HMAC_KEY_HEX:?}" "$2"
+  exit 0
+fi
+
+if [ "${1:-}" = "--sign-v4" ]; then
+  [ $# -ge 8 ] || { echo "usage: offmenu-fetch --sign-v4 <method> <path> <region> <service> <amz date> <payload sha256> <name:value>..." >&2; exit 2; }
+  shift
+  m=$1 p=$2 r=$3 sv=$4 d=$5 h=$6
+  shift 6
+  sign_v4 "$m" "$p" "$r" "$sv" "$d" "$h" "${OFFMENU_SIGN_KEY_ID:?}" "${OFFMENU_SIGN_SECRET:?}" "$@"
+  exit 0
+fi
+
+if [ "${1:-}" = "--check-tar" ]; then
+  [ $# -eq 2 ] || { echo "usage: offmenu-fetch --check-tar <file.tar.gz>" >&2; exit 2; }
+  if reason=$(check_tar "$2"); then
+    dir=$(mktemp -d)
+    tar -xzof "$2" -C "$dir"
+    if reason=$(check_tree "$dir"); then rm -rf "$dir"; echo accepted; exit 0; fi
+    rm -rf "$dir"
+  fi
+  echo "rejected: $reason"
+  exit 1
+fi
+
+USAGE="usage: offmenu-fetch <bucket> <app> [<storage endpoint>] [s3|s3-vhost] [sha256:<64 hex>]"
+# A last argument sha256:<64 hex> pins the release; it is taken off before the others are read.
+PIN=""
+if [ $# -ge 3 ]; then
+  eval "last=\${$#}"
+  case "$last" in
+    sha256:*)
+      PIN=${last#sha256:}
+      case "$PIN" in *[!0-9a-f]* | "") PIN=bad ;; esac
+      [ ${#PIN} -eq 64 ] || { echo "not a pinned release (sha256:<64 lowercase hex>): $last" >&2; exit 2; }
+      rest="" i=1
+      while [ "$i" -lt $# ]; do rest="$rest \"\${$i}\""; i=$((i + 1)); done
+      eval "set -- $rest"
+      ;;
+  esac
+fi
+{ [ $# -ge 2 ] && [ $# -le 4 ]; } || { echo "$USAGE" >&2; exit 2; }
+BUCKET=$1
+APP=$2
+ENDPOINT=${3:-}
+MODE=gcs
+if [ $# -eq 4 ]; then
+  case "$4" in s3 | s3-vhost) MODE=$4 ;; *) echo "$USAGE" >&2; exit 2 ;; esac
+fi
+case "$BUCKET" in offmenu-*) ;; *) echo "bucket must be a offmenu bucket" >&2; exit 2 ;; esac
+# The bucket goes into a request line or a host name, so it is a DNS label on every path; today's
+# buckets (offmenu-<purpose>-<suffix>) are.
+case "$BUCKET" in *[!a-z0-9-]* | -* | *-) echo "not a bucket name (a DNS label): $BUCKET" >&2; exit 2 ;; esac
+[ ${#BUCKET} -ge 3 ] && [ ${#BUCKET} -le 63 ] || { echo "not a bucket name (a DNS label): $BUCKET" >&2; exit 2; }
+echo "$APP" | grep -qE '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' || { echo "not an app name: $APP" >&2; exit 2; }
+if [ $# -ge 3 ]; then
+  case "$ENDPOINT" in
+    *[[:space:]]*) echo "not a storage endpoint (no whitespace or newline): $ENDPOINT" >&2; exit 2 ;;
+  esac
+  echo "$ENDPOINT" | grep -qE '^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' ||
+    { echo "not a storage endpoint (http(s)://<host>[:<port>]): $ENDPOINT" >&2; exit 2; }
+fi
+# The two endpoints can be overridden only for the local test (test/run.sh); the generated pod
+# sets no other environment variable on this container than the S3 credential's in the cloud
+# profile (admission rule [static] pins it). A third argument wins over both and turns the token
+# exchange off.
+API="${ENDPOINT:-${OFFMENU_STORAGE_API:-https://storage.googleapis.com}}/storage/v1/b/$BUCKET/o"
+STS_URL=${OFFMENU_STS_URL:-https://sts.googleapis.com/v1/token}
+SCHEME=gs
+EMPTY_SHA256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+if [ "$MODE" != gcs ]; then
+  SCHEME=s3
+  S3_SCHEME=${ENDPOINT%%://*}
+  S3_AUTHORITY=${ENDPOINT#*://}
+  if [ "$MODE" = s3-vhost ]; then S3_HOST="$BUCKET.$S3_AUTHORITY" S3_PREFIX=""; else S3_HOST=$S3_AUTHORITY S3_PREFIX="/$BUCKET"; fi
+  if [ -n "${AWS_ROLE_ARN:-}" ]; then
+    for v in AWS_REGION AWS_WEB_IDENTITY_TOKEN_FILE AWS_ENDPOINT_URL_STS; do
+      eval "[ -n \"\${$v:-}\" ]" || { echo "AWS_ROLE_ARN is set, so $v must be too" >&2; exit 2; }
+    done
+    echo "$AWS_REGION" | grep -qE '^[a-z0-9-]{2,32}$' || { echo "not a region: $AWS_REGION" >&2; exit 2; }
+    echo "$AWS_ROLE_ARN" | grep -qE '^arn:[a-z-]+:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$' || { echo "not a role ARN: $AWS_ROLE_ARN" >&2; exit 2; }
+    echo "$AWS_ENDPOINT_URL_STS" | grep -qE '^https://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' ||
+      { echo "not an STS endpoint (https://<host>[:<port>]): $AWS_ENDPOINT_URL_STS" >&2; exit 2; }
+  fi
+  # Only the local test (test/fetch-s3.test.ts) points the exchange elsewhere; admission pins the pod's environment.
+  S3_STS_URL=${OFFMENU_S3_STS_URL:-${AWS_ENDPOINT_URL_STS:-}}
+  # A session token and a signature never travel unencrypted.
+  if [ -n "${AWS_ROLE_ARN:-}" ]; then
+    case "$ENDPOINT" in https://*) ;; *) echo "a signed read needs an https endpoint, not $ENDPOINT" >&2; exit 2 ;; esac
+    case "$S3_STS_URL" in https://*) ;; *) echo "the web-identity exchange needs https, not $S3_STS_URL" >&2; exit 2 ;; esac
+  fi
+fi
+
+case "${ENDPOINT:-https:}${AWS_ROLE_ARN:+ https:}" in
+  *https:*) command -v openssl >/dev/null || { echo "an https read needs the openssl command (static base image 3 or later)" >&2; exit 2; } ;;
+esac
+HTTP_TIMEOUT=60
+mkdir -p "$WORK" "$SITE/releases" "$SITE/incoming"
+chmod 0700 "$WORK"
+rm -rf "$SITE/incoming/"*
+
+# ---- Google token and reads -----------------------------------------------------------------
+# Functions below set ERR and return 1 on failure; they run in this shell (no subshell), so the
+# token and the served state survive between polls.
+ERR=""
+TOKEN=""
+TOKEN_AT=0
+token() {
+  if [ "$MODE" != gcs ]; then s3_session; return; fi
+  [ -z "$ENDPOINT" ] || return 0
+  now=$(date +%s)
+  if [ -n "$TOKEN" ] && [ $((now - TOKEN_AT)) -lt 3000 ]; then return 0; fi
+  audience=$(sed -n 's/.*"audience":"\([^"]*\)".*/\1/p' "$GCP/credentials.json")
+  [ -n "$audience" ] || { ERR="no audience in $GCP/credentials.json"; return 1; }
+  body=$(printf '{"audience":"%s","grantType":"urn:ietf:params:oauth:grant-type:token-exchange","requestedTokenType":"urn:ietf:params:oauth:token-type:access_token","scope":"https://www.googleapis.com/auth/cloud-platform","subjectTokenType":"urn:ietf:params:oauth:token-type:jwt","subjectToken":"%s"}' \
+    "$audience" "$(cat "$GCP/token")")
+  rc=0
+  http POST "$STS_URL" "$WORK/sts-response.json" "$EXCHANGE_MAX" "Content-Type: application/json" "$body" 20 || rc=$?
+  body=""
+  if [ "$rc" -ne 0 ]; then rm -f "$WORK/sts-response.json"; ERR="token exchange failed: $HTTP_ERR"; return 1; fi
+  TOKEN=$(sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p' "$WORK/sts-response.json" | head -1)
+  rm -f "$WORK/sts-response.json"
+  [ -n "$TOKEN" ] || { ERR="token exchange returned no access token"; return 1; }
+  # It goes into a header, so only an OAuth bearer token's characters (RFC 6750) pass.
+  only "$TOKEN" 'A-Za-z0-9._~+/=-' 4096 || { TOKEN=""; ERR="the token exchange returned an access token with a character a header cannot carry"; return 1; }
+  TOKEN_AT=$now
+}
+
+# The S3 session: AssumeRoleWithWebIdentity with the projected token, kept 50 minutes (it lasts 60).
+# Nothing to do without AWS_ROLE_ARN (the local profile reads unsigned).
+S3_KEY_ID=""
+S3_SECRET=""
+S3_SESSION=""
+# only <value> <characters, as a bracket expression's inside> <max length>: the value is not empty, not longer, and
+# holds nothing else (no CR, no LF, no space).
+only() {
+  [ -n "$1" ] && [ ${#1} -le "$3" ] || return 1
+  case "$1" in *[!$2]*) return 1 ;; esac
+  return 0
+}
+form() { printf '%s' "$1" | sed 's/%/%25/g; s/:/%3A/g; s/\//%2F/g; s/+/%2B/g; s/=/%3D/g; s/,/%2C/g; s/@/%40/g'; }
+xml() { sed -n "s:.*<$1>\([^<]*\)</$1>.*:\1:p" "$WORK/sts-response.xml" | head -1; }
+s3_session() {
+  [ -n "${AWS_ROLE_ARN:-}" ] || return 0
+  now=$(date +%s)
+  if [ -n "$S3_SESSION" ] && [ $((now - TOKEN_AT)) -lt 3000 ]; then return 0; fi
+  [ -s "$AWS_WEB_IDENTITY_TOKEN_FILE" ] || { ERR="no web-identity token at $AWS_WEB_IDENTITY_TOKEN_FILE"; return 1; }
+  body=$(printf 'Action=AssumeRoleWithWebIdentity&Version=2011-06-15&DurationSeconds=3600&RoleSessionName=offmenu-fetch-%s&RoleArn=%s&WebIdentityToken=%s' \
+    "$APP" "$(form "$AWS_ROLE_ARN")" "$(form "$(cat "$AWS_WEB_IDENTITY_TOKEN_FILE")")")
+  rc=0
+  http POST "$S3_STS_URL/" "$WORK/sts-response.xml" "$EXCHANGE_MAX" "Content-Type: application/x-www-form-urlencoded" "$body" 20 || rc=$?
+  body=""
+  if [ "$rc" -ne 0 ]; then rm -f "$WORK/sts-response.xml"; ERR="web-identity exchange at $S3_STS_URL failed: $HTTP_ERR"; return 1; fi
+  S3_KEY_ID=$(xml AccessKeyId)
+  S3_SECRET=$(xml SecretAccessKey)
+  S3_SESSION=$(xml SessionToken)
+  rm -f "$WORK/sts-response.xml"
+  if [ -z "$S3_KEY_ID" ] || [ -z "$S3_SECRET" ] || [ -z "$S3_SESSION" ]; then
+    S3_SESSION=""; ERR="the web-identity exchange returned no credentials"; return 1
+  fi
+  # Each goes into a header or the signature, so only the characters AWS uses pass.
+  if ! only "$S3_KEY_ID" 'A-Za-z0-9' 128 || ! only "$S3_SECRET" 'A-Za-z0-9/+=' 128 || ! only "$S3_SESSION" 'A-Za-z0-9/+=._-' 8192; then
+    S3_KEY_ID="" S3_SECRET="" S3_SESSION=""; ERR="the web-identity exchange returned a credential with a character a header cannot carry"; return 1
+  fi
+  TOKEN_AT=$now
+}
+
+# get <object path, URL-encoded> <output file> [max bytes]
+get() {
+  max=${3:-$SMALL_MAX} seconds=${4:-$HTTP_TIMEOUT}
+  key=$(echo "$1" | sed 's/%2F/\//g')
+  url="$SCHEME://$BUCKET/$key"
+  rc=0
+  if [ "$MODE" != gcs ]; then
+    # Keys are <app>/current.json and <app>/releases/<hex>.tar.gz: nothing in them needs URI encoding.
+    path="$S3_PREFIX/$key"
+    headers=""
+    if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      amz=$(date -u +%Y%m%dT%H%M%SZ)
+      auth=$(sign_v4 GET "$path" "$AWS_REGION" s3 "$amz" "$EMPTY_SHA256" "$S3_KEY_ID" "$S3_SECRET" \
+        "host:$S3_HOST" "x-amz-content-sha256:$EMPTY_SHA256" "x-amz-date:$amz" "x-amz-security-token:$S3_SESSION")
+      headers="Authorization: $auth${NL}x-amz-content-sha256: $EMPTY_SHA256${NL}x-amz-date: $amz${NL}x-amz-security-token: $S3_SESSION"
+    fi
+    http GET "$S3_SCHEME://$S3_HOST$path" "$2" "$max" "$headers" "" "$seconds" || rc=$?
+    headers=""
+  elif [ -n "$ENDPOINT" ]; then
+    http GET "$API/$1?alt=media" "$2" "$max" "" "" "$seconds" || rc=$?
+  else
+    http GET "$API/$1?alt=media" "$2" "$max" "Authorization: Bearer $TOKEN" "" "$seconds" || rc=$?
+  fi
+  if [ "$rc" -ne 0 ]; then
+    case "$HTTP_ERR" in larger*) ERR="$url is $HTTP_ERR"; return 1 ;; esac
+    # A 401 (or S3's 403) means the token was revoked or expired early: exchange again next time.
+    TOKEN=""
+    S3_SESSION=""
+    ERR="reading $url failed: $HTTP_ERR"; return 1
+  fi
+}
+
+json_escape() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+
+SERVED=""
+SERVED_SINCE=""
+REJECTED=""
+status() {
+  printf '{"app":"%s","served":"%s","servedSince":"%s","pointer":"%s","rejected":"%s","checkedAt":"%s","error":"%s"}\n' \
+    "$APP" "$SERVED" "$SERVED_SINCE" "$1" "$REJECTED" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(json_escape "$2")" >"$SITE/.status.json.new"
+  mv -f "$SITE/.status.json.new" "$SITE/status.json"
+}
+
+# One poll. Sets ERR and returns 1 on failure; the pod keeps serving what it has.
+poll() {
+  if [ -n "$PIN" ]; then
+    POINTER=$PIN
+    [ "$POINTER" != "$SERVED" ] || return 0
+    token || return 1
+  else
+    token || return 1
+    get "$APP%2Fcurrent.json" "$WORK/current.json" || return 1
+    POINTER=$(sed -n 's/.*"digest" *: *"\([0-9a-f]\{64\}\)".*/\1/p' "$WORK/current.json" | head -1)
+    [ -n "$POINTER" ] || { ERR="$SCHEME://$BUCKET/$APP/current.json has no digest (64 lowercase hex)"; return 1; }
+    [ "$POINTER" != "$SERVED" ] || return 0
+  fi
+  if [ "$POINTER" = "$REJECTED" ]; then ERR="release $POINTER was rejected; waiting for a new pointer"; return 1; fi
+
+  log "new release $POINTER"
+  tarball="$SITE/incoming/$POINTER.tar.gz"
+  # Straight onto the site volume (0600 until checked and unpacked; nginx serves only /site/current). A cut-off
+  # transfer (HTTP_CUT) is a read error, retried at the next poll; only a whole answer is judged by its digest.
+  get "$APP%2Freleases%2F$POINTER.tar.gz" "$tarball" "$MAX_TARBALL" "$TARBALL_SECONDS" || { rm -f "$tarball"; return 1; }
+  actual=$(sha256sum "$tarball" | cut -d' ' -f1)
+  if [ "$actual" != "$POINTER" ]; then
+    rm -f "$tarball"; REJECTED=$POINTER
+    ERR="release $POINTER rejected: the tarball's sha256 is $actual"; return 1
+  fi
+  if ! reason=$(check_tar "$tarball"); then
+    rm -f "$tarball"; REJECTED=$POINTER
+    ERR="release $POINTER rejected: $reason"; return 1
+  fi
+  dir="$SITE/incoming/$POINTER"
+  rm -rf "$dir"; mkdir "$dir"
+  if ! tar -xzof "$tarball" -C "$dir" 2>"$WORK/tar.err"; then
+    rm -rf "$dir" "$tarball"; REJECTED=$POINTER
+    ERR="release $POINTER rejected: unpacking failed: $(tail -1 "$WORK/tar.err")"; return 1
+  fi
+  rm -f "$tarball"
+  if ! reason=$(check_tree "$dir"); then
+    rm -rf "$dir"; REJECTED=$POINTER
+    ERR="release $POINTER rejected: $reason"; return 1
+  fi
+  chmod -R u=rwX,go=rX "$dir"
+  rm -rf "$SITE/releases/$POINTER"
+  mv "$dir" "$SITE/releases/$POINTER"
+  ln -sfn "releases/$POINTER" "$SITE/.current.new"
+  mv -fT "$SITE/.current.new" "$SITE/current"
+  # Keep the one now served and the one before it (an nginx worker may still read it).
+  for old in "$SITE/releases/"*; do
+    case "${old##*/}" in "$POINTER" | "$SERVED") ;; *) rm -rf "$old" ;; esac
+  done
+  SERVED=$POINTER
+  SERVED_SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  REJECTED=""
+  log "serving $POINTER"
+}
+
+# A restarted container (the emptyDir survives) keeps serving what is there.
+if [ -L "$SITE/current" ]; then
+  SERVED=$(readlink "$SITE/current" | sed -n 's|^releases/\([0-9a-f]\{64\}\)$|\1|p')
+  [ -n "$SERVED" ] && SERVED_SINCE="(before a restart)"
+fi
+
+if [ -n "$PIN" ]; then log "serving only $SCHEME://$BUCKET/$APP/releases/$PIN.tar.gz (pinned)"; else log "fetching $SCHEME://$BUCKET/$APP/ every ${INTERVAL}s"; fi
+while :; do
+  POINTER=""
+  ERR=""
+  if poll; then
+    status "$POINTER" ""
+  else
+    log "$ERR"
+    status "$POINTER" "$ERR"
+  fi
+  sleep "$INTERVAL"
+done

@@ -1,0 +1,35 @@
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResource",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/app": "team-dashboard",
+      "offmenu.dev/co-owner": "john.roe@example.org",
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "team-dashboard",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "app-team-dashboard",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "address": "team-dashboard.offmenu.int",
+    "downstream": {
+      "port": 443,
+      "tlsMode": "TLS13"
+    },
+    "gatewayRef": {
+      "name": "twingate-gateway",
+      "namespace": "twingate-gateway"
+    },
+    "isBrowserShortcutEnabled": false,
+    "name": "offmenu-team-dashboard",
+    "type": "WebApp",
+    "upstream": {
+      "port": 80,
+      "tlsMode": "NONE"
+    }
+  }
+}

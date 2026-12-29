@@ -1,0 +1,17 @@
+# The test backend: an echo server in namespace `echo`, built from the
+# baseline template like any app, with its route and token policy.
+#
+#   mise exec -- kubectl kustomize platform/envoy/echo            # render
+#   mise exec -- kubectl --context "$CTX" apply -k platform/envoy/echo
+#
+# The allowed group is in securitypolicy.yaml, marked PARAMETER. debug-claims.yaml is NOT listed
+# here on purpose: it is a temporary route applied and deleted by hand.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: echo
+resources:
+  - ../../baseline/base
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+  - securitypolicy.yaml

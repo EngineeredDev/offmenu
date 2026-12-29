@@ -1,0 +1,11 @@
+# Test app for cli/offmenu.test.mjs: built by CI, so a laptop deploy is refused. Never published.
+name: from-github
+description: An app whose image comes from its GitHub repository.
+owner: olivia@example.org
+tier: 0
+source:
+  githubRepositoryId: "123456789"
+type: static
+access:
+  groups:
+    - offmenu-users

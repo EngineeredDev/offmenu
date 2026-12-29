@@ -1,0 +1,25 @@
+# The kind cluster of the local profile.
+# `offmenu up` renders this file into <cluster.stateDir>/kind.yaml and passes it to
+# `kind create cluster`.
+#
+# - The stand-in gateway's NodePort 30080 (platform/local/identity/services.yaml) is published on
+#   127.0.0.1:<local.port> only, never on another address: no other machine reaches it. Docker
+#   before 28.0 on Linux let hosts on the same network reach ports published on 127.0.0.1, so the
+#   quickstart needs Docker 28 or later there.
+# - containerd reads registry mirrors from /etc/containerd/certs.d, where `up` writes the
+#   hosts.toml that sends the configured registry's host to the local registry container:
+#   kind's own documented local-registry pattern.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: {{cluster.name}}
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: {{local.port}}
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"

@@ -1,0 +1,78 @@
+# Tunnel-service DNS blocklist for app namespaces.
+#
+# One DNS zone per line. A zone blocks the name itself and every name under it, so `ngrok.io`
+# also blocks `abc.ngrok.io`. Lines starting with `#` are comments. After editing, run
+#   mise exec -- node platform/egress/render.ts
+# to rewrite Corefile, then `mise exec -- npx vitest run platform/egress/` (it fails while Corefile
+# and this file disagree).
+#
+# Each group says where the names come from (checked 2026-11-12) and what a block breaks. A block
+# is a speed bump, not a wall: a program that knows an address needs no name.
+
+# ngrok. Agent: connect.ngrok-agent.com and connect.<region>.ngrok-agent.com (3.3.0+), legacy
+# tunnel.<region>.ngrok.com, CRL crl.ngrok-agent.com / crl.ngrok.com
+# (https://ngrok.com/docs/gateway/agent/connectivity.md). Endpoint domains: ngrok-free.app,
+# ngrok-free.dev (free), ngrok.app, ngrok.dev, ngrok.pizza, ngrok.io (paid), ngrok-free.pizza
+# (announced) (https://ngrok.com/docs/universal-gateway/domains/).
+# Breaks: an app that calls ngrok's API (api.ngrok.com) or a webhook hosted on an ngrok URL.
+ngrok-agent.com
+ngrok.com
+ngrok.io
+ngrok.app
+ngrok.dev
+ngrok.pizza
+ngrok-free.app
+ngrok-free.dev
+ngrok-free.pizza
+
+# Cloudflare Tunnel. Quick tunnels get a trycloudflare.com name
+# (https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/).
+# cloudflared connects to region1/region2.v2.argotunnel.com, cftunnel.com, h2/quic.cftunnel.com and
+# reads cfd-features.argotunnel.com
+# (https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/).
+# Breaks: every Cloudflare Tunnel from an app pod, named ones too (intended), and calls to a
+# service published on a trycloudflare.com name. Sites behind Cloudflare stay reachable.
+trycloudflare.com
+argotunnel.com
+cftunnel.com
+
+# localtunnel. Default server https://localtunnel.me (https://github.com/localtunnel/localtunnel);
+# tunnels are served as <id>.loca.lt (https://theboroer.github.io/localtunnel-www/).
+localtunnel.me
+loca.lt
+
+# Serveo. `ssh -R 80:localhost:3000 serveo.net`, URLs <id>.serveo.net (https://serveo.net/).
+serveo.net
+
+# localhost.run. `ssh -R 80:localhost:8080 nokey@localhost.run`, URLs <id>.lhr.life, stable
+# names under lhr.rocks (https://localhost.run/docs/, https://localhost.run/docs/faq).
+localhost.run
+lhr.life
+lhr.rocks
+
+# Tailscale, including Funnel. Funnel URLs are <machine>.<tailnet>.ts.net
+# (https://tailscale.com/kb/1223/funnel); tailscaled needs controlplane/login/log.tailscale.com and
+# derpN-all.tailscale.com (https://tailscale.com/kb/1082/firewall-ports).
+# Breaks: an app that calls the Tailscale API (api.tailscale.com) or any service on a ts.net name.
+ts.net
+tailscale.com
+
+# Pinggy. `ssh -p 443 -R0:localhost:8000 free.pinggy.io` (also a.pinggy.io, <region>.free.pinggy.io),
+# URLs under run.pinggy-free.link and a.pinggy.link (https://pinggy.io/docs/, https://pinggy.io/).
+pinggy.io
+pinggy-free.link
+pinggy.link
+
+# bore. Public server bore.pub, control port 7835 (https://github.com/ekzhang/bore).
+bore.pub
+
+# zrok. The public service is zrok.io (https://github.com/openziti/zrok, README).
+# Breaks: reading docs.zrok.io from an app (irrelevant in practice).
+zrok.io
+
+# Microsoft Dev Tunnels. *.devtunnels.ms and *.rel.tunnels.api.visualstudio.com
+# (https://learn.microsoft.com/en-us/azure/developer/dev-tunnels/security). Only the tunnel
+# subzone of visualstudio.com is blocked; the rest of it is ordinary developer traffic.
+# Breaks: VS Code port forwarding to or from an app pod (intended).
+devtunnels.ms
+rel.tunnels.api.visualstudio.com

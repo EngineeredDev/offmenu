@@ -1,0 +1,7 @@
+# The one source and the one "apply this folder" definition.
+#
+# Flow: infra/scripts/publish.ts generates every app's objects and syncs them to
+# {{render.manifestsUrl}}offmenu/. source-controller polls that prefix every
+# minute and packs it into an artifact; a new artifact revision triggers kustomize-controller at
+# once, which applies ./offmenu as flux-system/offmenu-applier and prunes what left it.
+# Nothing pushes into the cluster.

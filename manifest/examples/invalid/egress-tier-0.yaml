@@ -1,0 +1,15 @@
+# Breaks one rule: only a tier 1 app takes egress.
+name: egress-tier-0
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+egress:
+  hosts:
+    - api.example.com

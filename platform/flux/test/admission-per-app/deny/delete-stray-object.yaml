@@ -1,0 +1,34 @@
+# op: delete
+# needs: static-test
+# expect: [owned]
+# why: an object in static-test labelled for notes (made by hand): the applier may not delete it
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "owner@example.com"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-app-notes",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "stray",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "http",
+        "port": 80,
+        "targetPort": "http"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "static-test"
+    },
+    "type": "ClusterIP"
+  }
+}

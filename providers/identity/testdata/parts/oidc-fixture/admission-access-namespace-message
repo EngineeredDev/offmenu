@@ -1,0 +1,1 @@
+        ? '[namespace] the identity provider writes no Twingate objects, so none may be applied, in ' + request.namespace

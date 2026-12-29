@@ -1,0 +1,25 @@
+# Pods name a resolver by address (dnsConfig.nameservers), not by name, so the Service has a fixed
+# ClusterIP: generator/platform.json `dnsForwarder.clusterIP` must be the same address. {{dnsForwarder.clusterIP}}
+# is in the static band of the Service range {{cluster.serviceRange}} (the first 256 addresses, which the API
+# server hands out only on request) and must be free (`kubectl get svc -A`).
+apiVersion: v1
+kind: Service
+metadata:
+  name: offmenu-dns
+  namespace: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+spec:
+  type: ClusterIP
+  clusterIP: {{dnsForwarder.clusterIP}}
+  selector:
+    app.kubernetes.io/name: offmenu-dns
+  ports:
+    - name: dns
+      protocol: UDP
+      port: 53
+      targetPort: dns
+    - name: dns-tcp
+      protocol: TCP
+      port: 53
+      targetPort: dns-tcp

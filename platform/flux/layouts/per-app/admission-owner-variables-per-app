@@ -1,0 +1,33 @@
+    # The Kustomization whose ownership labels
+    # (kustomize-controller sets them on every object it applies, with its own name) this object must carry:
+    # offmenu-app-<folder>, the folder being the app (the object's namespace, or the Namespace's own name), for a
+    # TwingateResource app-<app> its app, for a TwingateResourceAccess the app of its resourceRef app-<app>, and for a
+    # wildcard grant the folder platform. The legacy offmenu-apps is accepted beside it, for the move and the way back
+    # (sections 8 and 9) and for namespaces kept after a removal.
+    - name: owner
+      expression: >-
+        'offmenu-app-' + (variables.isTwingate
+          ? (variables.kind == 'TwingateResource'
+              ? (variables.obj.metadata.name.startsWith('app-') ? variables.obj.metadata.name.substring(4) : '')
+              : (has(variables.obj.spec) && has(variables.obj.spec.resourceRef) && has(variables.obj.spec.resourceRef.name) &&
+                 variables.obj.spec.resourceRef.name.startsWith('app-')
+                 ? variables.obj.spec.resourceRef.name.substring(4) : 'platform'))
+          : variables.app)
+    - name: owners
+      expression: "['offmenu-apps', variables.owner]"
+    - name: oldOwned
+      expression: >-
+        oldObject != null && has(oldObject.metadata.labels) &&
+        oldObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') in variables.owners &&
+        oldObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system'
+    - name: newOwned
+      expression: >-
+        variables.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') in variables.owners &&
+        variables.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system'
+    - name: nsOwned
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') in
+          ['offmenu-apps', 'offmenu-app-' + namespaceObject.metadata.name] &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system' &&
+        namespaceObject.metadata.labels[?'app.kubernetes.io/part-of'].orValue('') == 'offmenu'

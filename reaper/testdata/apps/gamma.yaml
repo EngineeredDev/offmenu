@@ -1,0 +1,9 @@
+name: gamma
+description: Reaper test fixture gamma.
+owner: john.roe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

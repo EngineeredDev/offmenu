@@ -1,0 +1,176 @@
+{
+  "//": "Resources in the form `terraform show -json` prints them (deploy-log.tf), with the example values. Merged into valid-main.json by validate-plan.test.ts.",
+  "resource_changes": [
+    {
+      "address": "google_storage_bucket.deploy_log",
+      "mode": "managed",
+      "type": "google_storage_bucket",
+      "name": "deploy_log",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "autoclass": [],
+          "cors": [],
+          "custom_placement_config": [],
+          "default_event_based_hold": null,
+          "deletion_policy": "PREVENT",
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "enable_object_retention": null,
+          "encryption": [],
+          "force_destroy": false,
+          "hierarchical_namespace": [],
+          "ip_filter": [],
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "lifecycle_rule": [],
+          "location": "US-CENTRAL1",
+          "logging": [],
+          "name": "offmenu-deploy-log-not-a-google-project",
+          "public_access_prevention": "enforced",
+          "requester_pays": null,
+          "retention_policy": [
+            {
+              "is_locked": false,
+              "retention_period": "34560000"
+            }
+          ],
+          "soft_delete_policy": [
+            {
+              "retention_duration_seconds": 604800
+            }
+          ],
+          "storage_class": "STANDARD",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "uniform_bucket_level_access": true
+        },
+        "after_unknown": {
+          "autoclass": [],
+          "cors": [],
+          "custom_placement_config": [],
+          "effective_labels": {},
+          "encryption": [],
+          "hierarchical_namespace": [],
+          "id": true,
+          "ip_filter": [],
+          "labels": {},
+          "lifecycle_rule": [],
+          "logging": [],
+          "project": true,
+          "project_number": true,
+          "retention_policy": [
+            {}
+          ],
+          "rpo": true,
+          "self_link": true,
+          "soft_delete_policy": [
+            {
+              "effective_time": true
+            }
+          ],
+          "terraform_labels": {},
+          "time_created": true,
+          "updated": true,
+          "url": true,
+          "versioning": true,
+          "website": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.deploy_log_app[\"manuals\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "deploy_log_app",
+      "index": "manuals",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-deploy-log-not-a-google-project",
+          "force_destroy": false,
+          "name": "manuals/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.deploy_log_app[\"static-test\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "deploy_log_app",
+      "index": "static-test",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-deploy-log-not-a-google-project",
+          "force_destroy": false,
+          "name": "static-test/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.deploy_log_writer[\"static-test\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "deploy_log_writer",
+      "index": "static-test",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-deploy-log-not-a-google-project",
+          "condition": [],
+          "managed_folder": "static-test/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.repository_id/900000000003",
+          "role": "roles/storage.objectCreator"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    }
+  ]
+}

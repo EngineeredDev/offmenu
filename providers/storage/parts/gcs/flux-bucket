@@ -1,0 +1,6 @@
+  # provider gcp, no secretRef and no serviceAccountName: source-controller uses its own
+  # identity, the Kubernetes ServiceAccount flux-system/source-controller through GKE Workload
+  # Identity Federation, granted directly on the bucket (infra/terraform/main/flux.tf). No Google
+  # service account, no key.
+  provider: gcp
+  endpoint: storage.googleapis.com

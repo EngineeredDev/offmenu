@@ -1,0 +1,18 @@
+# App #0 of the quickstart: the portal, with the read-only grant on platform data it has in the cloud
+# profile. `offmenu up` builds and deploys it.
+name: portal
+description: The apps portal.
+owner: alice@example.com
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+platform:
+  read:
+    - apps
+    - deploys
+    - visits
+  visitorGroups: true

@@ -1,0 +1,30 @@
+# op: create
+# needs: none
+# expect: [twingate-access]
+# why: name outside the generated prefixes
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "offmenu-dryrun",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-admission-test",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

@@ -1,0 +1,114 @@
+# deploy-action@v1. PREPARED, NOT PUBLISHED. The only thing an app repository calls.
+# In the published action repository this file is at the root and the scripts are under
+# deploy-action/src/ (infra/scripts/deploy-action-build.ts builds that tree). Developer guide:
+# deploy-action/README.md.
+#
+# Every `uses:` is pinned to a full commit SHA (checked with `gh api` on 2026-11-11).
+# Inputs reach the scripts only as environment variables, never pasted into a `run:` script.
+name: offmenu deploy
+description: Build, check and push an app's image to its own offmenu inbox, and request a release.
+author: offmenu platform
+
+inputs:
+  app:
+    description: The app's registered name (apps/<app>.yaml in the platform repository).
+    required: true
+  static-dir:
+    description: "type: static apps. The built site folder, relative to the repository (index.html at its top)."
+    required: false
+    default: ""
+  dockerfile:
+    description: "type: container apps. The Dockerfile, relative to the repository."
+    required: false
+    default: ""
+  context:
+    description: "type: container apps. The build context, relative to the repository. Default: the repository root."
+    required: false
+    default: ""
+  build-args:
+    description: "type: container apps. NAME=value lines. Not secrets: build arguments are stored in the image."
+    required: false
+    default: ""
+  port:
+    description: "type: container apps. The manifest's port, for the smoke test (default 8080); none for kind: worker."
+    required: false
+    default: ""
+
+outputs:
+  image:
+    description: The pushed image, by digest, in the app's inbox repository.
+    value: ${{ steps.push.outputs.image }}
+  request:
+    description: The release request written for the platform to promote.
+    value: ${{ steps.push.outputs.request }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        # The platform's pinned Node (mise.toml).
+        node-version: 26.13.1
+
+    - name: Check the run and the inputs
+      id: plan
+      shell: bash
+      env:
+        INPUT_APP: ${{ inputs.app }}
+        INPUT_STATIC_DIR: ${{ inputs.static-dir }}
+        INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+        INPUT_CONTEXT: ${{ inputs.context }}
+        INPUT_BUILD_ARGS: ${{ inputs.build-args }}
+        INPUT_PORT: ${{ inputs.port }}
+      run: node "$GITHUB_ACTION_PATH/deploy-action/src/ci-deploy.ts" plan
+
+    # Identity, part 1 (static apps only): a short-lived token to pull the static base. The
+    # provider and project come from this action version (its generator/platform.json, read by
+    # the plan step), never from the caller. No credentials file: nothing lands in the workspace a
+    # build could copy.
+    - name: Authenticate to pull the static base
+      id: auth-base
+      if: steps.plan.outputs.type == 'static'
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ steps.plan.outputs.provider }}
+        project_id: ${{ steps.plan.outputs.project }}
+        create_credentials_file: false
+        export_environment_variables: false
+
+    - name: Build, check and smoke-test
+      shell: bash
+      env:
+        INPUT_APP: ${{ inputs.app }}
+        INPUT_STATIC_DIR: ${{ inputs.static-dir }}
+        INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+        INPUT_CONTEXT: ${{ inputs.context }}
+        INPUT_BUILD_ARGS: ${{ inputs.build-args }}
+        INPUT_PORT: ${{ inputs.port }}
+        OFFMENU_ACCESS_TOKEN: ${{ steps.auth-base.outputs.auth_token }}
+      run: node "$GITHUB_ACTION_PATH/deploy-action/src/ci-deploy.ts" build
+
+    # Identity, part 2: a fresh token (direct Workload Identity Federation tokens last at most
+    # 10 minutes), taken only after the build, for the push and the request.
+    - name: Authenticate to push
+      id: auth-push
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: ${{ steps.plan.outputs.provider }}
+        project_id: ${{ steps.plan.outputs.project }}
+        create_credentials_file: false
+        export_environment_variables: false
+
+    - name: Push and request the release
+      id: push
+      shell: bash
+      env:
+        INPUT_APP: ${{ inputs.app }}
+        INPUT_STATIC_DIR: ${{ inputs.static-dir }}
+        INPUT_DOCKERFILE: ${{ inputs.dockerfile }}
+        INPUT_CONTEXT: ${{ inputs.context }}
+        INPUT_BUILD_ARGS: ${{ inputs.build-args }}
+        INPUT_PORT: ${{ inputs.port }}
+        OFFMENU_ACCESS_TOKEN: ${{ steps.auth-push.outputs.auth_token }}
+      run: node "$GITHUB_ACTION_PATH/deploy-action/src/ci-deploy.ts" push

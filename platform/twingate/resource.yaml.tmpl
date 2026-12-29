@@ -1,0 +1,60 @@
+# The wildcard web app resource. Its access grants are generated.
+#
+# Namespace {{twingate.namespace}}: the operator only watches twingate, twingate-connector and
+# {{twingate.namespace}} (values-operator.yaml twingateOperator.namespaces), and this keeps the resource
+# next to the TwingateGateway it references.
+#
+# The operator creates a WebAppResource in the tenant (kubernetes-operator v3.0.2
+# app/crds.py ResourceSpec.to_graphql_arguments, lines 321-337): gatewayRef is resolved to the
+# Gateway's backend id (spec.id of twingategateway/{{twingate.gatewayRef.name}}, app/utils_k8s.py
+# resolve_ref_to_twingate_id), downstream and upstream are sent as given. remoteNetworkId is left
+# out, so the operator-wide default is used (app/crds.py line 206: get_settings().remote_network_id,
+# which is Remote Network {{twingate.remoteNetwork}} from values-operator.yaml remoteNetworkName).
+#
+# Upstream: the TwingateResource has no upstream host field (CRD
+# deploy/twingate-operator/crds/twingate.com.twingateresources.yaml lines 179-193: port and
+# tlsMode only). The Gateway forwards to the host the client asked for, here <name>.{{domain}}
+# (gateway v2.0.1 internal/frontend/connect.go resolveUpstream, lines 164-171), on the upstream
+# port, in plain HTTP because tlsMode is NONE (internal/backend/webapp/handler.go rewrite, lines
+# 177-186), keeping the client's Host (line 187). How that host reaches Envoy without DNS: see
+# values-gateway.yaml extraEnvVars.
+#
+# Labels are synced to the tenant as resource tags, together with the operator's
+# defaultResourceTags (syncLabels defaults to true; app/crds.py lines 296-300).
+apiVersion: twingate.com/v1beta
+kind: TwingateResource
+metadata:
+  name: {{twingate.wildcardResourceRef.name}}
+  namespace: {{twingate.namespace}}
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  type: WebApp
+  # Display name in the tenant.
+  name: {{twingate.wildcardResourceRef.name}}
+  # RFC 6125 wildcard, one label deep: matches echo.{{domain}}, not {{domain}} or
+  # a.b.{{domain}} (gateway internal/frontend/connect.go matchResourceAddress, lines 213-230).
+  address: "*.{{domain}}"
+  # A wildcard address cannot have a browser shortcut (CRD rule, lines 21-22). The CRD default
+  # is already false; stated because the operator's Python model defaults it to true
+  # (app/crds.py line 211) and rejects that for wildcards.
+  isBrowserShortcutEnabled: false
+  gatewayRef:
+    name: {{twingate.gatewayRef.name}}
+    namespace: {{twingate.gatewayRef.namespace}}
+  downstream:
+    # The browser connects to https://<name>.{{domain}}:443. The Gateway terminates TLS 1.3 with
+    # its own certificate (SAN *.{{domain}}, values-gateway.yaml tls.certificates).
+    port: 443
+    tlsMode: TLS13
+  upstream:
+    # Envoy's Gateway listener (platform/envoy/gateway.yaml, HTTP port 80; container port 10080).
+    port: 80
+    tlsMode: NONE
+  # No requestHeaderRewrites: {{jwt.tokenHeader}} is set Gateway-wide in values-gateway.yaml, so every
+  # web app resource on this Gateway sends it.
+# No TwingateResourceAccess here: the platform group's grant on this resource is the
+# generated wildcard-group-{{twingate.platformGroup}}-<hash>,
+# published with the app manifests: every group named in apps/*.yaml is granted here by name.
+# A second, hand-made access object for the same group must not exist: the operator removes the
+# tenant grant when either is deleted.

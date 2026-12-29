@@ -1,0 +1,10 @@
+# Breaks one rule: A worker with a port.
+name: worker-with-port
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker
+port: 8080

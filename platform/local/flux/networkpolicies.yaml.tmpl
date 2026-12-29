@@ -1,0 +1,148 @@
+# Namespace flux-system. Default deny both ways; the policies below are the only
+# openings. Dataplane V2 evaluates policy after Service translation, so every rule names pods,
+# addresses and container ports, never Service IPs or Service ports.
+#
+# Pod labels (Flux v2.10.0 install, install/rendered.yaml): app=source-controller,
+# app=kustomize-controller.
+#
+# Not opened: the metrics ports (8080) and the controllers' health ports (9440). Kubelet probes
+# come from the node, which Dataplane V2 allows, on the same assumption as platform/twingate and
+# platform/envoy. If a controller turns unready right after this is applied, suspect that.
+# Flux's own optional policies (allow-scraping, allow-webhooks, allow-egress to anywhere) are not
+# installed: install/render.sh passes --network-policy=false.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: flux-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# DNS for both controllers: the API server is reached by IP, but source-controller resolves
+# storage.googleapis.com and kustomize-controller resolves the artifact URL
+# (source-controller.flux-system.svc.cluster.local.). NodeLocal DNSCache is on, so pods' DNS
+# goes to node-local-dns first; kube-dns is kept for when the cache is off.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: flux-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Both controllers watch and write Flux objects, Events and Leases; kustomize-controller applies
+# through the API server too. The `kubernetes` Service ({{render.kubernetesServiceIP}}:443) translates to the control
+# plane's private endpoint {{cluster.apiServer}}:{{cluster.apiServerPort}} (`kubectl get endpointslice -n default -l
+# kubernetes.io/service-name=kubernetes`), the same address as
+# platform/envoy/networkpolicies/envoy-gateway-system.yaml. If it changes, change both.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: controllers-egress-apiserver
+  namespace: flux-system
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [source-controller, kustomize-controller]
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{cluster.apiServer}}/32
+      ports:
+        - protocol: TCP
+          port: {{cluster.apiServerPort}}
+---
+# kustomize-controller downloads each artifact from source-controller over plain HTTP (Service
+# port 80 -> container port 9090, `http`). Nothing else may reach source-controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: source-controller-ingress-artifacts
+  namespace: flux-system
+spec:
+  podSelector:
+    matchLabels:
+      app: source-controller
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: kustomize-controller
+      ports:
+        - protocol: TCP
+          port: 9090
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kustomize-controller-egress-artifacts
+  namespace: flux-system
+spec:
+  podSelector:
+    matchLabels:
+      app: kustomize-controller
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: source-controller
+      ports:
+        - protocol: TCP
+          port: 9090
+---
+# Local profile: source-controller reads the manifests bucket from the
+# in-cluster S3 server (platform/local/storage), unsigned, with the Bucket source's provider generic
+# (sync.yaml). So it needs no metadata server and no public address: only the S3 server's pods in
+# offmenu-storage, on the container port 4443 (the rule names pods and the container port, as the
+# rules above do). The server's own ingress rule (allow-ingress-from-flux) admits exactly this pod.
+# DNS for the server's name is allow-dns-egress above.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: source-controller-egress-storage
+  namespace: flux-system
+spec:
+  podSelector:
+    matchLabels:
+      app: source-controller
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: offmenu-storage
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: storage
+      ports:
+        - protocol: TCP
+          port: 4443

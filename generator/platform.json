@@ -1,0 +1,126 @@
+{
+  "example": true,
+  "profile": "cloud",
+  "domain": "offmenu.int",
+  "annotationPrefix": "offmenu.dev/",
+  "gatewayParentRef": {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "offmenu",
+    "namespace": "envoy-gateway-system",
+    "sectionName": "http"
+  },
+  "jwt": {
+    "provider": "twingate-gat",
+    "issuer": "twingate-example",
+    "audience": "offmenu",
+    "tokenHeader": "X-Twingate-GAT",
+    "jwksUri": "https://offmenu.twingate.example/api/v1/jwk/ec",
+    "cacheDuration": "300s",
+    "failedRefetchDuration": "30s",
+    "userHeader": "X-User"
+  },
+  "registry": "us-central1-docker.pkg.dev/not-a-google-project/offmenu",
+  "staticBaseImage": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-base@sha256:ed3d5c7e4d451f53bb4a85b4082b3ee5341dc2ec0be5cfd44a9eea90d4a2e406",
+  "staticBaseImageIsPlaceholder": false,
+  "twingate": {
+    "namespace": "twingate-gateway",
+    "gatewayRef": { "name": "twingate-gateway", "namespace": "twingate-gateway" },
+    "wildcardResourceRef": { "name": "offmenu-wildcard", "namespace": "twingate-gateway" },
+    "downstream": { "port": 443, "tlsMode": "TLS13" },
+    "upstream": { "port": 80, "tlsMode": "NONE" },
+    "tenantHost": "twingate.example",
+    "network": "offmenu",
+    "apiUrl": "https://offmenu.twingate.example/api/graphql/",
+    "remoteNetwork": "offmenu-gke",
+    "gatewayCertificateAuthority": "offmenu-gke-gateway-ca",
+    "platformGroup": "offmenu-users"
+  },
+  "operatorMode": false,
+  "forwardedProto": "https",
+  "storage": {
+    "endpoint": "https://storage.googleapis.com",
+    "credentials": "google"
+  },
+  "dnsForwarder": {
+    "enabled": true,
+    "namespace": "offmenu-dns",
+    "clusterIP": "10.22.0.53"
+  },
+  "static": {
+    "bucket": "offmenu-static-not-a-google-project",
+    "image": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/static-base@sha256:6ed56a7d86e52941de38089e8cec12bda2e3c1da970327f5bf29ef44896e4b55",
+    "imageIsPlaceholder": false
+  },
+  "deployLog": {
+    "bucket": "offmenu-deploy-log-not-a-google-project"
+  },
+  "sqlite": {
+    "backupBucket": "offmenu-sqlite-backups-not-a-google-project",
+    "litestreamImage": "us-central1-docker.pkg.dev/not-a-google-project/offmenu/litestream@sha256:0ba1cdbb2d0be8876e27b1e646dc031309b7e3928e0ed91503ebaa73ff7e2c5d",
+    "workloadPool": "not-a-google-project.svc.id.goog",
+    "workloadIdentityProvider": "https://container.googleapis.com/v1/projects/not-a-google-project/locations/us-central1-a/clusters/offmenu"
+  },
+  "tier1": {
+    "proxyImage": "docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded",
+    "secretsProject": "not-a-google-project"
+  },
+  "gcp": {
+    "project": "not-a-google-project",
+    "projectNumber": "210987654321",
+    "region": "us-central1",
+    "zone": "us-central1-a",
+    "labels": {
+      "deployment": "offmenu",
+      "keep": "true",
+      "owner": "platform-owner"
+    },
+    "nodeServiceAccount": "offmenu-nodes",
+    "vpc": {
+      "network": "offmenu-vpc",
+      "subnet": "offmenu-subnet",
+      "router": "offmenu-router",
+      "nat": "offmenu-nat"
+    },
+    "stateBucket": "offmenu-tfstate-not-a-google-project"
+  },
+  "cluster": {
+    "name": "offmenu",
+    "context": "offmenu",
+    "stateDir": "~/.local/state/offmenu",
+    "kubeconfig": "~/.local/state/offmenu/kubeconfig",
+    "nodeRange": "10.20.0.0/22",
+    "podRange": "10.21.0.0/17",
+    "serviceRange": "10.22.0.0/20",
+    "apiServer": "10.20.0.2",
+    "apiServerPort": 443,
+    "kubeDns": "10.22.0.10"
+  },
+  "manifests": {
+    "bucket": "offmenu-manifests-not-a-google-project",
+    "repository": "example-org/offmenu-manifests",
+    "repositoryId": "900000000001",
+    "branch": "main",
+    "codeOwners": ["example-org"],
+    "ownerEmailDomain": "example.org",
+    "githubUsers": [{ "id": "100000001", "login": "example-org", "email": "olivia@example.org" }]
+  },
+  "accessLog": {
+    "bucket": "offmenu-access-log-not-a-google-project"
+  },
+  "github": {
+    "workloadIdentityPool": "offmenu-github",
+    "deployBranch": "main"
+  },
+  "reaper": {
+    "realActionsFrom": "2027-01-25T00:00:00.000Z"
+  },
+  "snapshots": {
+    "driver": "pd.csi.storage.gke.io",
+    "archiveClass": "offmenu-archive",
+    "backupClass": "offmenu-backup"
+  },
+  "flux": {
+    "layout": "per-app"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "pgapp-pv1",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "data",
+    "namespace": "pgapp-pv1"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOncePod"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "2Gi"
+      }
+    }
+  }
+}

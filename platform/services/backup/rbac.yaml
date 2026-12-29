@@ -1,0 +1,36 @@
+# What the backup job may do, by RBAC. admission.yaml narrows the writes to exactly its own
+# snapshots; RBAC alone cannot (no label restrictions, and app namespaces are created on the fly, so
+# the rights are cluster-wide).
+#
+# - VolumeSnapshots, every namespace: get, list (find its own), create (the daily snapshot), delete
+#   (retention). No update or patch, and nothing on VolumeSnapshotContents or classes.
+# - PersistentVolumeClaims, every namespace: list (find the claims labelled for a daily backup).
+#   Reading claims shows their names, sizes and labels, nothing inside a volume.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: offmenu-backup
+  labels:
+    app.kubernetes.io/name: offmenu-backup
+rules:
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [get, list, create, delete]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: offmenu-backup
+  labels:
+    app.kubernetes.io/name: offmenu-backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: offmenu-backup
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: offmenu-backup

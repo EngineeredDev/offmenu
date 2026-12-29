@@ -1,0 +1,56 @@
+# Test-only openings in envoy-gateway-system, created by run.sh and deleted by `run.sh cleanup`
+# (selected by the label offmenu.dev/test=envoy). The permanent policies in
+# ../networkpolicies/ let only the Twingate Gateway in and give the proxy no JWKS egress yet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: test-proxy-ingress-from-test-client
+  namespace: envoy-gateway-system
+  labels:
+    offmenu.dev/test: envoy
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: offmenu-envoy-test
+          podSelector:
+            matchLabels:
+              app: client
+      ports:
+        - protocol: TCP
+          port: 10080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: test-proxy-egress-to-test-jwks
+  namespace: envoy-gateway-system
+  labels:
+    offmenu.dev/test: envoy
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: offmenu-envoy-test
+          podSelector:
+            matchLabels:
+              app: jwks
+      ports:
+        - protocol: TCP
+          port: 8080

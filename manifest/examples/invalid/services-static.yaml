@@ -1,0 +1,13 @@
+# Breaks one rule: a static app takes no services.
+name: services-static
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users
+services:
+  redis: 8

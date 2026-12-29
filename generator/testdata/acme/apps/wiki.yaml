@@ -1,0 +1,12 @@
+# A made-up company's static site, built on a laptop (generated with
+# examples/config/acme.json, the output names nothing of the live installation).
+name: wiki
+description: The Acme team wiki, a static site.
+owner: pat.lee@acme.example
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - Tools Users

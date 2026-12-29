@@ -1,0 +1,40 @@
+# Envoy Gateway's controller and, in the default "controller namespace" deployment
+# mode, every Envoy proxy it creates run here. Created by us (the chart's createNamespace is
+# off) so the labels below are set before anything runs.
+#
+# The controller, its certgen Job and the generated proxy Deployment (envoy + shutdown-manager)
+# all set runAsNonRoot, seccomp RuntimeDefault, drop ALL and allowPrivilegeEscalation: false,
+# and use only configMap, secret and emptyDir volumes (gateway-helm v1.10.0 templates;
+# internal/infrastructure/kubernetes/proxy/testdata/deployments/default.yaml at v1.10.0), so the
+# restricted level is enforced.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+# Defaults for any container that sets no resources (rule 4). Every workload here sets its own
+# (values-envoy-gateway.yaml, envoyproxy.yaml); this only catches something added later.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: defaults
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 25m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi

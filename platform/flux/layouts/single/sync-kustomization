@@ -1,0 +1,29 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: offmenu-apps
+  namespace: flux-system
+spec:
+  sourceRef:
+    kind: Bucket
+    name: offmenu-manifests
+  # The generator's output folder. It always holds the generator's marker file
+  # (.offmenu-generated), so an empty or wiped bucket makes this path disappear, and Flux then
+  # fails with "path not found" instead of pruning everything.
+  path: ./offmenu
+  # Runs as this ServiceAccount, never as the controller (applier.yaml).
+  serviceAccountName: offmenu-applier
+  # Deleting an app's manifest deletes its objects. Flux deletes only objects in this
+  # Kustomization's inventory (status.inventory), never anything it did not apply, and skips
+  # objects annotated kustomize.toolkit.fluxcd.io/prune: disabled (the generator sets it on the
+  # namespace and volume of every app with a database).
+  prune: true
+  # Removing this Kustomization (for example while uninstalling Flux) leaves the apps running.
+  deletionPolicy: Orphan
+  # Re-apply (and correct drift) every minute even when the bucket did not change.
+  interval: 1m0s
+  retryInterval: 1m0s
+  # No health wait: one app whose image does not start would otherwise hold every reconcile for
+  # the whole timeout and delay every other app's change. Readiness is checked per app instead.
+  wait: false
+  timeout: 2m0s

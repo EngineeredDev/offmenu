@@ -1,0 +1,14 @@
+# Breaks one rule: only postgres, redis and rabbitmq are services.
+name: services-unknown
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+services:
+  mysql: 8

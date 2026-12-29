@@ -1,0 +1,69 @@
+# What the backup job may write, enforced in the API server. RBAC (rbac.yaml) lets it create
+# and delete any VolumeSnapshot anywhere; this policy bounds that to exactly its daily snapshots:
+#
+#   [backup-namespace]  only in an app namespace that Flux owns (the same labels as
+#                       platform/flux/admission/policy.yaml), never a platform namespace
+#   [backup-create]     a new snapshot is exactly the daily one: named backup-<UTC time>, labelled
+#                       scheduled, class {{snapshots.backupClass}}, of claim `data`
+#   [backup-delete]     it deletes only a scheduled or manual snapshot of class {{snapshots.backupClass}}: never
+#                       an archive snapshot ({{snapshots.archiveClass}}, Retain), a pre-upgrade snapshot or
+#                       anything unlabelled
+#   [backup-update]     it never changes a snapshot
+#
+# So a compromised job can at worst take extra daily snapshots or delete backups (losing backups,
+# not live data), never touch an archive or pre-upgrade snapshot or another kind of object.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: offmenu-backup
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [snapshot.storage.k8s.io]
+        apiVersions: ["*"]
+        resources: [volumesnapshots]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: backup-job-only
+      expression: request.userInfo.username == 'system:serviceaccount:offmenu-backup:backup'
+  variables:
+    - name: label
+      expression: "'{{snapshots.backupLabel.key}}'"
+    - name: nsOwned
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+{{layout:namespace-owner}}        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system' &&
+        namespaceObject.metadata.labels[?'app.kubernetes.io/part-of'].orValue('') == 'offmenu'
+  validations:
+    - expression: variables.nsOwned
+      messageExpression: "'[backup-namespace] ' + request.namespace + ' is not an app namespace Flux owns'"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'CREATE' || (
+          object.metadata.name.matches('^backup-[0-9]{8}t[0-9]{4}z$') &&
+          object.metadata.?labels.orValue({}) == {'app.kubernetes.io/part-of': 'offmenu', '{{snapshots.backupLabel.key}}': 'scheduled'} &&
+          !has(object.metadata.annotations) && !has(object.metadata.ownerReferences) && !has(object.metadata.finalizers) &&
+          has(object.spec.volumeSnapshotClassName) && object.spec.volumeSnapshotClassName == '{{snapshots.backupClass}}' &&
+          has(object.spec.source.persistentVolumeClaimName) && object.spec.source.persistentVolumeClaimName == 'data' &&
+          !has(object.spec.source.volumeSnapshotContentName))
+      message: "[backup-create] the backup job creates only backup-<UTC time> of claim data, class {{snapshots.backupClass}}, labelled scheduled"
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'DELETE' || (
+          oldObject.metadata.?labels.orValue({})[?variables.label].orValue('') in ['scheduled', 'manual'] &&
+          oldObject.spec.?volumeSnapshotClassName.orValue('') == '{{snapshots.backupClass}}')
+      message: "[backup-delete] the backup job deletes only scheduled or manual snapshots of class {{snapshots.backupClass}}"
+      reason: Forbidden
+    - expression: request.operation != 'UPDATE'
+      message: "[backup-update] the backup job never changes a snapshot"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: offmenu-backup
+spec:
+  policyName: offmenu-backup
+  validationActions: [Deny]

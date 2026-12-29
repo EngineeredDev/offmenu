@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "recipes": [
+    {
+      "name": "grafana",
+      "title": "Grafana",
+      "summary": "Grafana dashboards, signed in from the platform's identity header, with its data in Postgres.",
+      "version": 1,
+      "tier": 0,
+      "kind": "web",
+      "license": "AGPL-3.0-only",
+      "homepage": "https://grafana.com/oss/grafana/",
+      "source": "https://github.com/grafana/grafana",
+      "image": {
+        "repository": "docker.io/grafana/grafana",
+        "tag": "13.3.2",
+        "digest": "sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "signIn": {
+        "mode": "header",
+        "headers": [
+          "X-User"
+        ],
+        "localLogin": "off"
+      },
+      "needs": {
+        "database": "none",
+        "services": {
+          "postgres": 17
+        },
+        "bucket": false,
+        "identity": {
+          "id": false,
+          "groups": false
+        },
+        "egressHosts": [],
+        "secrets": []
+      },
+      "cloudOnly": false,
+      "access": {},
+      "parameters": {
+        "role": {
+          "description": "The role a visitor gets on the first visit. The owner is always the administrator.",
+          "type": "enum",
+          "values": [
+            "Viewer",
+            "Editor"
+          ],
+          "default": "Viewer"
+        }
+      },
+      "afterInstall": false,
+      "template": "# grafana: Grafana OSS with its data in the platform's Postgres sidecar. Tier 0: it needs no secret.\n# Sign-in is Grafana's auth proxy mode: it reads X-User, which Envoy sets from the verified token and\n# removes from every client request. Grafana also checks that the request comes from the cluster's\n# pod range, which holds Envoy's pods. Its own login form and basic auth are off, and nobody can sign up.\n# The image runs as any non-root user from a read-only root, so every path it writes is in /tmp.\ntier: 0\ntype: container\nport: 3000\nservices:\n  postgres: 17\nresources: medium\nenv:\n  # Paths: only /tmp is writable. The plugins folder sits directly in /tmp because the image's start\n  # script makes it with mkdir and no -p. Logs go to the console.\n  GF_PATHS_DATA: /tmp/grafana\n  GF_PATHS_PLUGINS: /tmp/plugins\n  GF_LOG_MODE: console\n  GF_SERVER_ROOT_URL: '{{origin}}/'\n  # Data: the Postgres sidecar on loopback (user app, database app, no password).\n  GF_DATABASE_TYPE: postgres\n  GF_DATABASE_HOST: '127.0.0.1:5432'\n  GF_DATABASE_NAME: app\n  GF_DATABASE_USER: app\n  GF_DATABASE_SSL_MODE: disable\n  # Sign-in: the auth proxy reads the visitor's address from X-User and creates the account on a\n  # first visit. The default header name would be a header Envoy does not clean, so it is set.\n  GF_AUTH_PROXY_ENABLED: 'true'\n  GF_AUTH_PROXY_HEADER_NAME: X-User\n  GF_AUTH_PROXY_HEADER_PROPERTY: email\n  GF_AUTH_PROXY_AUTO_SIGN_UP: 'true'\n  GF_AUTH_PROXY_WHITELIST: '{{podRange}}'\n  GF_AUTH_DISABLE_LOGIN_FORM: 'true'\n  GF_AUTH_BASIC_ENABLED: 'false'\n  GF_USERS_ALLOW_SIGN_UP: 'false'\n  GF_AUTH_DISABLE_SIGNOUT_MENU: 'true'\n  GF_USERS_AUTO_ASSIGN_ORG_ROLE: '{{param.role}}'\n  GF_SECURITY_ADMIN_USER: '{{owner}}'\n  GF_SECURITY_ADMIN_EMAIL: '{{owner}}'\n  # Calls out and code that is not in the image: all off.\n  GF_ANALYTICS_REPORTING_ENABLED: 'false'\n  GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'\n  GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'\n  GF_NEWS_NEWS_FEED_ENABLED: 'false'\n  GF_PLUGINS_PLUGIN_ADMIN_ENABLED: 'false'\n  GF_PLUGINS_PREINSTALL_DISABLED: 'true'\n  GF_SECURITY_DISABLE_GRAVATAR: 'true'\n  GF_SNAPSHOTS_EXTERNAL_ENABLED: 'false'\n  GF_PUBLIC_DASHBOARDS_ENABLED: 'false'\n"
+    },
+    {
+      "name": "headers",
+      "title": "Request headers",
+      "summary": "Shows every request header the app receives, the identity headers among them.",
+      "version": 1,
+      "tier": 0,
+      "kind": "web",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/traefik/whoami",
+      "source": "https://github.com/traefik/whoami",
+      "image": {
+        "repository": "docker.io/traefik/whoami",
+        "tag": "v1.12.0",
+        "digest": "sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "signIn": {
+        "mode": "none",
+        "headers": [],
+        "localLogin": null
+      },
+      "needs": {
+        "database": "none",
+        "services": {},
+        "bucket": false,
+        "identity": {
+          "id": false,
+          "groups": false
+        },
+        "egressHosts": [],
+        "secrets": []
+      },
+      "cloudOnly": false,
+      "access": {},
+      "parameters": {},
+      "afterInstall": false,
+      "template": "# headers: traefik/whoami answers every request with the request it received, its headers included.\n# It keeps nothing and holds no secret: tier 0, no data. It listens on 8080, as any non-root user.\ntier: 0\ntype: container\nport: 8080\nenv:\n  WHOAMI_PORT_NUMBER: '8080'\nresources: small\n"
+    },
+    {
+      "name": "miniflux",
+      "title": "Miniflux",
+      "summary": "Miniflux, a minimal feed reader. Each person signs in from the platform's identity and has their own feeds. Two people cannot share one browser profile.",
+      "version": 1,
+      "tier": 0,
+      "kind": "web",
+      "license": "Apache-2.0",
+      "homepage": "https://miniflux.app/",
+      "source": "https://github.com/miniflux/v2",
+      "image": {
+        "repository": "docker.io/miniflux/miniflux",
+        "tag": "2.3.6",
+        "digest": "sha256:80e9be0525e4aa9f73af94eeead7aa95bbbde719539ca0622ff9c344c6c7e4bf",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "signIn": {
+        "mode": "header",
+        "headers": [
+          "X-User"
+        ],
+        "localLogin": "off"
+      },
+      "needs": {
+        "database": "none",
+        "services": {
+          "postgres": 18
+        },
+        "bucket": false,
+        "identity": {
+          "id": false,
+          "groups": false
+        },
+        "egressHosts": [],
+        "secrets": []
+      },
+      "cloudOnly": false,
+      "access": {},
+      "parameters": {
+        "pollingMinutes": {
+          "description": "How often Miniflux looks for new articles in every feed, in minutes.",
+          "type": "enum",
+          "values": [
+            "15",
+            "30",
+            "60",
+            "180",
+            "360"
+          ],
+          "default": "60"
+        }
+      },
+      "afterInstall": false,
+      "template": "# miniflux: the feed reader, with its own Postgres beside it (services: postgres). Tier 0: it holds no credential of the\n# platform. It fetches the feeds people add from the public internet, which tier 0 allows.\n#\n# Sign-in: Miniflux reads the user name from X-User, which Envoy sets from the verified token and removes from every\n# client request. It trusts that header only from the pod range, where Envoy runs (and the network policy admits only\n# Envoy). A first visit makes the account. The password login is off.\ntier: 0\ntype: container\nport: 8080\nenv:\n  LISTEN_ADDR: '0.0.0.0:8080'\n  BASE_URL: '{{origin}}'\n  # The platform's Postgres has no TLS and the driver's default is to require it.\n  PGSSLMODE: disable\n  RUN_MIGRATIONS: '1'\n  # The sidecar allows 20 connections in all.\n  DATABASE_MAX_CONNS: '8'\n  WORKER_POOL_SIZE: '4'\n  BATCH_SIZE: '20'\n  POLLING_FREQUENCY: '{{param.pollingMinutes}}'\n  AUTH_PROXY_HEADER: X-User\n  AUTH_PROXY_USER_CREATION: '1'\n  TRUSTED_REVERSE_PROXY_NETWORKS: '{{podRange}}'\n  DISABLE_LOCAL_AUTH: '1'\nresources: small\nservices:\n  postgres: 18\n"
+    }
+  ]
+}

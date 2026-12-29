@@ -1,0 +1,27 @@
+# miniflux: the feed reader, with its own Postgres beside it (services: postgres). Tier 0: it holds no credential of the
+# platform. It fetches the feeds people add from the public internet, which tier 0 allows.
+#
+# Sign-in: Miniflux reads the user name from X-User, which Envoy sets from the verified token and removes from every
+# client request. It trusts that header only from the pod range, where Envoy runs (and the network policy admits only
+# Envoy). A first visit makes the account. The password login is off.
+tier: 0
+type: container
+port: 8080
+env:
+  LISTEN_ADDR: '0.0.0.0:8080'
+  BASE_URL: '{{origin}}'
+  # The platform's Postgres has no TLS and the driver's default is to require it.
+  PGSSLMODE: disable
+  RUN_MIGRATIONS: '1'
+  # The sidecar allows 20 connections in all.
+  DATABASE_MAX_CONNS: '8'
+  WORKER_POOL_SIZE: '4'
+  BATCH_SIZE: '20'
+  POLLING_FREQUENCY: '{{param.pollingMinutes}}'
+  AUTH_PROXY_HEADER: X-User
+  AUTH_PROXY_USER_CREATION: '1'
+  TRUSTED_REVERSE_PROXY_NETWORKS: '{{podRange}}'
+  DISABLE_LOCAL_AUTH: '1'
+resources: small
+services:
+  postgres: 18

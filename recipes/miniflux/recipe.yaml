@@ -1,0 +1,45 @@
+format: 1
+name: miniflux
+title: Miniflux
+summary: Miniflux, a minimal feed reader. Each person signs in from the platform's identity and has their own feeds. Two people cannot share one browser profile.
+version: 1
+upstream:
+  homepage: https://miniflux.app/
+  source: https://github.com/miniflux/v2
+  license: Apache-2.0
+  docs:
+    - https://miniflux.app/docs/configuration.html
+    - https://miniflux.app/miniflux.1.html
+    - https://miniflux.app/docs/docker.html
+    - https://github.com/miniflux/v2/blob/2.3.6/internal/ui/auth_proxy_middleware.go
+  checkedOn: '2026-12-02'
+image:
+  repository: docker.io/miniflux/miniflux
+  tag: 2.3.6
+  digest: sha256:80e9be0525e4aa9f73af94eeead7aa95bbbde719539ca0622ff9c344c6c7e4bf
+  platforms:
+    - linux/amd64
+    - linux/arm64
+  smokeTest: false
+signIn:
+  mode: header
+  headers:
+    - X-User
+  autoCreate: true
+  localLogin: 'off'
+  settings:
+    - AUTH_PROXY_HEADER
+    - AUTH_PROXY_USER_CREATION
+    - TRUSTED_REVERSE_PROXY_NETWORKS
+    - DISABLE_LOCAL_AUTH
+parameters:
+  pollingMinutes:
+    description: How often Miniflux looks for new articles in every feed, in minutes.
+    type: enum
+    values:
+      - '15'
+      - '30'
+      - '60'
+      - '180'
+      - '360'
+    default: '60'

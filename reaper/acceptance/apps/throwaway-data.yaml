@@ -1,0 +1,14 @@
+# Acceptance: a throwaway sqlite app with
+# data, warned, archived and restored. The image is the notes test app (platform/sqlite/test/notes).
+# Registered in the manifest repository only for the acceptance run; removed afterwards.
+name: throwaway-data
+description: Throwaway test app for the reaper, with data; archived and restored.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+database: sqlite

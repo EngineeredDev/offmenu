@@ -1,0 +1,64 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "HTTPRoute",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "site-pv1",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "site-pv1",
+    "namespace": "site-pv1"
+  },
+  "spec": {
+    "hostnames": [
+      "site-pr-7.offmenu.int"
+    ],
+    "parentRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "Gateway",
+        "name": "offmenu",
+        "namespace": "envoy-gateway-system",
+        "sectionName": "http"
+      }
+    ],
+    "rules": [
+      {
+        "backendRefs": [
+          {
+            "kind": "Service",
+            "name": "site-pv1",
+            "port": 80
+          }
+        ],
+        "filters": [
+          {
+            "requestHeaderModifier": {
+              "remove": [
+                "X-Twingate-GAT"
+              ],
+              "set": [
+                {
+                  "name": "X-Forwarded-Proto",
+                  "value": "https"
+                }
+              ]
+            },
+            "type": "RequestHeaderModifier"
+          }
+        ],
+        "matches": [
+          {
+            "path": {
+              "type": "PathPrefix",
+              "value": "/"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

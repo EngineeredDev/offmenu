@@ -1,0 +1,12 @@
+name: {{name}}
+description: A starter notes app with SQLite.
+owner: {{owner}}
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  users:
+    - {{owner}}
+database: sqlite

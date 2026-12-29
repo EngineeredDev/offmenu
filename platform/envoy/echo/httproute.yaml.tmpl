@@ -1,0 +1,41 @@
+# echo.{{domain}} -> Service echo. The RequestHeaderModifier removes the Twingate token before
+# the request leaves Envoy. Envoy Gateway turns it into the route's request_headers_to_remove
+# (internal/xds/translator/route.go, v1.10.0), which the router filter applies when it builds
+# the upstream request, after every HTTP filter, jwt_authn and RBAC included, has run. So the
+# JWT filter still sees the header, and the app never does. (Envoy Gateway always sets
+# jwt_authn forward: true, internal/xds/translator/jwt.go, so jwt_authn itself never strips it.)
+# Like every generated route, it also tells the backend X-Forwarded-Proto: https (the
+# browser's scheme; the Twingate Gateway reaches Envoy in plain HTTP). `set` replaces any value a
+# client or Envoy put there, so echo is the live check for every app's route.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: echo
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  parentRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{gatewayParentRef.name}}
+      namespace: {{gatewayParentRef.namespace}}
+      sectionName: {{gatewayParentRef.sectionName}}
+  hostnames:
+    - echo.{{domain}}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Forwarded-Proto
+                value: https
+            remove:
+              - {{jwt.tokenHeader}}
+      backendRefs:
+        - kind: Service
+          name: echo
+          port: 80

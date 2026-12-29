@@ -1,0 +1,209 @@
+{
+  "resource_changes": [
+    {
+      "address": "google_iam_workload_identity_pool_provider.reaper[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool_provider",
+      "name": "reaper",
+      "index": 0,
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "attribute_condition": "assertion.repository_id == \"900000000001\" && assertion.ref == \"refs/heads/main\" && assertion.workflow_ref == \"example-org/offmenu-manifests/.github/workflows/reaper-report.yml@refs/heads/main\" && assertion.job_workflow_ref == \"example-org/offmenu-manifests/.github/workflows/reaper-report.yml@refs/heads/main\" && assertion.event_name in [\"schedule\", \"workflow_dispatch\"] && assertion.runner_environment == \"github-hosted\"",
+          "attribute_mapping": {
+            "attribute.reader": "\"offmenu-reaper\"",
+            "google.subject": "\"repository_id/\" + assertion.repository_id + \"/run/\" + assertion.run_id"
+          },
+          "aws": [],
+          "deletion_policy": "DELETE",
+          "description": "reaper-report.yml on main of the manifest repository only, read-only",
+          "disabled": null,
+          "display_name": "offmenu reaper report",
+          "oidc": [
+            {
+              "allowed_audiences": null,
+              "issuer_uri": "https://token.actions.githubusercontent.com",
+              "jwks_json": null
+            }
+          ],
+          "project": "not-a-google-project",
+          "saml": [],
+          "timeouts": null,
+          "workload_identity_pool_id": "offmenu-github",
+          "workload_identity_pool_provider_id": "reaper",
+          "x509": []
+        },
+        "after_unknown": {
+          "attribute_mapping": {},
+          "aws": [],
+          "id": true,
+          "name": true,
+          "oidc": [
+            {}
+          ],
+          "saml": [],
+          "state": true,
+          "x509": []
+        }
+      }
+    },
+    {
+      "address": "google_storage_bucket_iam_member.reaper_deploy_log",
+      "mode": "managed",
+      "type": "google_storage_bucket_iam_member",
+      "name": "reaper_deploy_log",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-deploy-log-not-a-google-project",
+          "condition": [],
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.reader/offmenu-reaper",
+          "role": "roles/storage.legacyBucketReader",
+          "timeouts": null
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.sleep",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "sleep",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "sleep/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_sleep",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "manifests_publish_sleep",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "sleep/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectViewer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.reaper_access_log_state",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "reaper_access_log_state",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-access-log-not-a-google-project",
+          "condition": [],
+          "managed_folder": "state/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.reader/offmenu-reaper",
+          "role": "roles/storage.objectViewer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.reaper_releases",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "reaper_releases",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "releases/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.reader/offmenu-reaper",
+          "role": "roles/storage.objectViewer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.reaper_sleep",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "reaper_sleep",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "sleep/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.reader/offmenu-reaper",
+          "role": "roles/storage.objectViewer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+# The sleep controller (controller/sleep.ts). One replica, Recreate: two would apply the same
+# value twice, harmless but noisy. Restricted Pod Security, non-root, read-only root filesystem,
+# no writable volume (it keeps what it read from the log in memory only).
+#
+# Liveness: no probe. The program exits on its own when listing Deployments has failed for 5
+# minutes (OFFMENU_STUCK_SECONDS), so the kubelet restarts it and the restart count shows.
+#
+# IMAGE: replace the placeholder digest with the pushed one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: controller
+  namespace: offmenu-sleep
+  labels:
+    app.kubernetes.io/name: offmenu-sleep
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-sleep
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: offmenu-sleep
+    spec:
+      serviceAccountName: controller
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: us-central1-docker.pkg.dev/not-a-google-project/offmenu/offmenu-sleep@sha256:ab103c0e24cd887a548c82a5c78408311829927ea7835753c34a05170a91d648
+          env:
+            - name: OFFMENU_KUBE_TOKEN_FILE
+              value: /var/run/offmenu/kube/token
+            - name: OFFMENU_KUBE_CA_FILE
+              value: /var/run/offmenu/kube/ca.crt
+            # Every 10 s it lists Deployments; a visit to a sleeping app is acted on at once.
+            - name: OFFMENU_RECONCILE_SECONDS
+              value: "10"
+            # On start it reads the last 15 minutes of Envoy's log, so a visit made while it was
+            # restarting still wakes the app.
+            - name: OFFMENU_LOOKBACK_SECONDS
+              value: "900"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: kube
+              mountPath: /var/run/offmenu/kube
+              readOnly: true
+      volumes:
+        # One token, audience the API server (the default), refreshed by the kubelet.
+        - name: kube
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt

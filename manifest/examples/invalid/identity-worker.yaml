@@ -1,0 +1,11 @@
+# Breaks one rule: a worker has no visitors, so it takes no identity block.
+name: identity-worker
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker
+identity:
+  id: true

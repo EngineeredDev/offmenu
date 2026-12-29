@@ -1,0 +1,572 @@
+{
+  "//": "Resources in the form `terraform show -json` prints them (github.tf), with the example values. Merged into valid-main.json by validate-plan.test.ts.",
+  "variables": {
+    "github_apps": {
+      "value": {
+        "from-github": "123456789",
+        "other": "987654321"
+      }
+    },
+    "github_inboxes": {
+      "value": [
+        "from-github",
+        "other",
+        "removed"
+      ]
+    },
+    "registry_iam_by_terraform": {
+      "value": true
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_artifact_registry_repository.base[0]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository",
+      "name": "base",
+      "index": 0,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "cleanup_policies": [],
+          "cleanup_policy_dry_run": null,
+          "deletion_policy": "PREVENT",
+          "description": "offmenu base images for CI builds (static-base, by the digest in generator/platform.json)",
+          "disallow_unspecified_mode": null,
+          "docker_config": [],
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "format": "DOCKER",
+          "kms_key_name": null,
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "location": "us-central1",
+          "maven_config": [],
+          "mode": "STANDARD_REPOSITORY",
+          "platform_logs_config": [],
+          "project": "not-a-google-project",
+          "remote_repository_config": [],
+          "repository_id": "offmenu-base",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "virtual_repository_config": []
+        },
+        "after_unknown": {
+          "cleanup_policies": [],
+          "create_time": true,
+          "docker_config": [],
+          "effective_labels": {},
+          "id": true,
+          "labels": {},
+          "maven_config": [],
+          "name": true,
+          "platform_logs_config": [],
+          "registry_uri": true,
+          "remote_repository_config": [],
+          "terraform_labels": {},
+          "update_time": true,
+          "virtual_repository_config": [],
+          "vulnerability_scanning_config": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository.ci_inbox[\"from-github\"]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository",
+      "name": "ci_inbox",
+      "index": "from-github",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "cleanup_policies": [],
+          "cleanup_policy_dry_run": null,
+          "deletion_policy": "PREVENT",
+          "description": "CI inbox of offmenu app from-github: written only by its GitHub repository, never pulled by the cluster",
+          "disallow_unspecified_mode": null,
+          "docker_config": [],
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "format": "DOCKER",
+          "kms_key_name": null,
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "location": "us-central1",
+          "maven_config": [],
+          "mode": "STANDARD_REPOSITORY",
+          "platform_logs_config": [],
+          "project": "not-a-google-project",
+          "remote_repository_config": [],
+          "repository_id": "offmenu-ci-from-github",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "virtual_repository_config": []
+        },
+        "after_unknown": {
+          "cleanup_policies": [],
+          "create_time": true,
+          "docker_config": [],
+          "effective_labels": {},
+          "id": true,
+          "labels": {},
+          "maven_config": [],
+          "name": true,
+          "platform_logs_config": [],
+          "registry_uri": true,
+          "remote_repository_config": [],
+          "terraform_labels": {},
+          "update_time": true,
+          "virtual_repository_config": [],
+          "vulnerability_scanning_config": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository.ci_inbox[\"other\"]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository",
+      "name": "ci_inbox",
+      "index": "other",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "cleanup_policies": [],
+          "cleanup_policy_dry_run": null,
+          "deletion_policy": "PREVENT",
+          "description": "CI inbox of offmenu app other: written only by its GitHub repository, never pulled by the cluster",
+          "disallow_unspecified_mode": null,
+          "docker_config": [],
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "format": "DOCKER",
+          "kms_key_name": null,
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "location": "us-central1",
+          "maven_config": [],
+          "mode": "STANDARD_REPOSITORY",
+          "platform_logs_config": [],
+          "project": "not-a-google-project",
+          "remote_repository_config": [],
+          "repository_id": "offmenu-ci-other",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "virtual_repository_config": []
+        },
+        "after_unknown": {
+          "cleanup_policies": [],
+          "create_time": true,
+          "docker_config": [],
+          "effective_labels": {},
+          "id": true,
+          "labels": {},
+          "maven_config": [],
+          "name": true,
+          "platform_logs_config": [],
+          "registry_uri": true,
+          "remote_repository_config": [],
+          "terraform_labels": {},
+          "update_time": true,
+          "virtual_repository_config": [],
+          "vulnerability_scanning_config": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository.ci_inbox[\"removed\"]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository",
+      "name": "ci_inbox",
+      "index": "removed",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "cleanup_policies": [],
+          "cleanup_policy_dry_run": null,
+          "deletion_policy": "PREVENT",
+          "description": "CI inbox of offmenu app removed: written only by its GitHub repository, never pulled by the cluster",
+          "disallow_unspecified_mode": null,
+          "docker_config": [],
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "format": "DOCKER",
+          "kms_key_name": null,
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "location": "us-central1",
+          "maven_config": [],
+          "mode": "STANDARD_REPOSITORY",
+          "platform_logs_config": [],
+          "project": "not-a-google-project",
+          "remote_repository_config": [],
+          "repository_id": "offmenu-ci-removed",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "virtual_repository_config": []
+        },
+        "after_unknown": {
+          "cleanup_policies": [],
+          "create_time": true,
+          "docker_config": [],
+          "effective_labels": {},
+          "id": true,
+          "labels": {},
+          "maven_config": [],
+          "name": true,
+          "platform_logs_config": [],
+          "registry_uri": true,
+          "remote_repository_config": [],
+          "terraform_labels": {},
+          "update_time": true,
+          "virtual_repository_config": [],
+          "vulnerability_scanning_config": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository_iam_member.base_reader[0]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository_iam_member",
+      "name": "base_reader",
+      "index": 0,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "condition": [],
+          "location": "us-central1",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/*",
+          "repository": "offmenu-base",
+          "role": "roles/artifactregistry.reader"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true,
+          "project": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository_iam_member.ci_inbox_writer[\"from-github\"]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository_iam_member",
+      "name": "ci_inbox_writer",
+      "index": "from-github",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "condition": [],
+          "location": "us-central1",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.repository_id/123456789",
+          "repository": "offmenu-ci-from-github",
+          "role": "roles/artifactregistry.writer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true,
+          "project": true
+        }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository_iam_member.ci_inbox_writer[\"other\"]",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository_iam_member",
+      "name": "ci_inbox_writer",
+      "index": "other",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "condition": [],
+          "location": "us-central1",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.repository_id/987654321",
+          "repository": "offmenu-ci-other",
+          "role": "roles/artifactregistry.writer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true,
+          "project": true
+        }
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool.github[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool",
+      "name": "github",
+      "index": 0,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "attestation_rules": [],
+          "deletion_policy": "DELETE",
+          "description": "GitHub Actions of the repositories registered in apps/.",
+          "disabled": null,
+          "display_name": "offmenu GitHub Actions",
+          "inline_certificate_issuance_config": [],
+          "inline_trust_config": [],
+          "project": "not-a-google-project",
+          "timeouts": null,
+          "workload_identity_pool_id": "offmenu-github"
+        },
+        "after_unknown": {
+          "attestation_rules": [],
+          "id": true,
+          "inline_certificate_issuance_config": [],
+          "inline_trust_config": [],
+          "mode": true,
+          "name": true,
+          "state": true
+        }
+      }
+    },
+    {
+      "address": "google_iam_workload_identity_pool_provider.github[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool_provider",
+      "name": "github",
+      "index": 0,
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "attribute_condition": "assertion.event_name in [\"push\", \"workflow_dispatch\"] && assertion.ref == \"refs/heads/main\" && assertion.runner_environment == \"github-hosted\" && assertion.repository_id in [\"123456789\",\"987654321\"]",
+          "attribute_mapping": {
+            "attribute.repository_id": "assertion.repository_id",
+            "google.subject": "\"repository_id/\" + assertion.repository_id + \"/run/\" + assertion.run_id"
+          },
+          "aws": [],
+          "deletion_policy": "DELETE",
+          "description": null,
+          "disabled": null,
+          "display_name": "GitHub Actions",
+          "oidc": [
+            {
+              "allowed_audiences": null,
+              "issuer_uri": "https://token.actions.githubusercontent.com",
+              "jwks_json": null
+            }
+          ],
+          "project": "not-a-google-project",
+          "saml": [],
+          "timeouts": null,
+          "workload_identity_pool_id": "offmenu-github",
+          "workload_identity_pool_provider_id": "github",
+          "x509": []
+        },
+        "after_unknown": {
+          "attribute_mapping": {},
+          "aws": [],
+          "id": true,
+          "name": true,
+          "oidc": [
+            {}
+          ],
+          "saml": [],
+          "state": true,
+          "x509": []
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.ci_inbox[\"from-github\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "ci_inbox",
+      "index": "from-github",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "ci/from-github/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.ci_inbox[\"other\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "ci_inbox",
+      "index": "other",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "ci/other/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.ci_inbox[\"removed\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "ci_inbox",
+      "index": "removed",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "ci/removed/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.ci_inbox_writer[\"from-github\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "ci_inbox_writer",
+      "index": "from-github",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "ci/from-github/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.repository_id/123456789",
+          "role": "roles/storage.objectCreator"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.ci_inbox_writer[\"other\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "ci_inbox_writer",
+      "index": "other",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "ci/other/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.repository_id/987654321",
+          "role": "roles/storage.objectCreator"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    }
+  ]
+}

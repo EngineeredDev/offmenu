@@ -1,0 +1,11 @@
+# The static sample: examples/quickstart/site, open to every visitor.
+#   mise exec -- node cli/offmenu.ts deploy site --dist examples/quickstart/site
+name: site
+description: A static sample site.
+owner: alice@example.com
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

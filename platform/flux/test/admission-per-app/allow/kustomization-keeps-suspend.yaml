@@ -1,0 +1,31 @@
+# op: apply
+# as: index
+# needs: none
+# expect: allow
+# why: re-applying an app Kustomization that maintenance suspended (another field manager's suspend stays as it is)
+{
+  "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+  "kind": "Kustomization",
+  "metadata": {
+    "name": "offmenu-app-portal",
+    "namespace": "flux-system",
+    "labels": {
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-index",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    }
+  },
+  "spec": {
+    "sourceRef": {
+      "kind": "Bucket",
+      "name": "offmenu-manifests"
+    },
+    "path": "./offmenu/portal",
+    "serviceAccountName": "offmenu-applier",
+    "prune": true,
+    "deletionPolicy": "MirrorPrune",
+    "wait": false,
+    "interval": "1m0s",
+    "retryInterval": "1m0s",
+    "timeout": "2m0s"
+  }
+}

@@ -1,0 +1,17 @@
+# Acceptance: a throwaway app with its own Postgres,
+# which writes and reads rows through DATABASE_URL. It starts on Postgres 17 so the acceptance can
+# move it up one major (to 18) and back from the snapshot taken before. The image is the services
+# test app (platform/services/acceptance/app). Registered in the manifest repository only for the
+# acceptance run; removed afterwards.
+name: throwaway-pg
+description: Throwaway test app, writes and reads rows in its own Postgres through DATABASE_URL.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+services:
+  postgres: 17

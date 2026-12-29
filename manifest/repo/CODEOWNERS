@@ -1,0 +1,12 @@
+# Code owners of the manifest repository (offmenu).
+#
+# Without branch protection GitHub does not enforce this file: it only requests these reviewers.
+# The merge gate (platform/manifest/gate.ts) reads it from {{manifests.branch}} and merges a change that needs a
+# human only after an owner of every changed file approved the PR's exact head commit. The gate
+# understands only `*`, `/folder/` and `/exact/path` patterns and @login owners; anything else
+# fails the gate. The last matching line wins, as on GitHub. platform/ holds all platform code
+# (the checks, the publisher, the reaper report) and granted.json.
+*                   {{manifests.codeOwners}}
+/apps/portal.yaml   {{manifests.codeOwners}}
+/.github/           {{manifests.codeOwners}}
+/platform/          {{manifests.codeOwners}}

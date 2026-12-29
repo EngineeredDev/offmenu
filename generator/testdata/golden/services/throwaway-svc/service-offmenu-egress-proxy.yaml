@@ -1,0 +1,33 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "throwaway-svc",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "offmenu-egress-proxy",
+    "namespace": "throwaway-svc"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "connect",
+        "port": 3128,
+        "targetPort": "connect"
+      },
+      {
+        "name": "google",
+        "port": 3129,
+        "targetPort": "google"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "offmenu-egress-proxy"
+    },
+    "type": "ClusterIP"
+  }
+}

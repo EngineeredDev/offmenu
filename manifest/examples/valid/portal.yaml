@@ -1,0 +1,22 @@
+# App #0. Its read-only grant on platform data is declared below and allowed only for
+# the app named portal; CI requires a code owner's review for this file. The grants follow from
+# it: the generator gives the pod the platform-reader identity and the X-User-Groups header, and
+# Terraform grants that identity read on what `read` lists (infra/scripts/platform-readers.ts).
+# Source: laptop until the portal's repository exists, then its githubRepositoryId.
+name: portal
+description: The offmenu portal. Shows who you are (whoami) and the apps you can open.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: web
+port: 8080
+access:
+  everyone: true
+platform:
+  read:
+    - apps
+    - deploys
+    - visits
+  visitorGroups: true

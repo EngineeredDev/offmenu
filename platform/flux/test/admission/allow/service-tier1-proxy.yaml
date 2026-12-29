@@ -1,0 +1,39 @@
+# op: apply
+# needs: tier1-test
+# expect: allow
+# why: The egress proxy's Service, re-applied
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "tier1-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "offmenu-egress-proxy",
+    "namespace": "tier1-test"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "connect",
+        "port": 3128,
+        "targetPort": "connect"
+      },
+      {
+        "name": "google",
+        "port": 3129,
+        "targetPort": "google"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "offmenu-egress-proxy"
+    },
+    "type": "ClusterIP"
+  }
+}

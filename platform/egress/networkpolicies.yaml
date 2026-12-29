@@ -1,0 +1,82 @@
+# Namespace offmenu-dns. Default deny both ways. In: DNS from app namespaces (and the platform's
+# own, which carry the same label). Out: kube-dns / NodeLocal DNSCache and the API server.
+# Dataplane V2 evaluates policy after Service translation, so rules name pods and addresses.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-dns
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-ingress
+  namespace: offmenu-dns
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-dns
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: offmenu
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Same rule as platform/baseline/base: kube-dns and node-local-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: offmenu-dns
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The `kubernetes` Service (10.22.0.1:443) translates to the control plane's private endpoint
+# 10.20.0.2:443, as in platform/accesslog and platform/flux. If it changes, change all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: offmenu-dns
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-dns
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.2/32
+      ports:
+        - protocol: TCP
+          port: 443

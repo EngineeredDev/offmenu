@@ -1,0 +1,1 @@
+; in the local profile also allow-storage-egress: egress to the storage emulator's pods (namespace offmenu-storage, app.kubernetes.io/name=storage) on TCP 4443 only

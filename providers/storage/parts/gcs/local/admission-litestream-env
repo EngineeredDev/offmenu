@@ -1,0 +1,12 @@
+
+
+    # ---- local profile only: the Litestream containers' environment ------------
+    # The storage emulator's host and port, from platform.json storage.endpoint, and nothing else (no envFrom either):
+    # no Google credential file (there is none locally), no other variable. generator/generate.ts
+    # litestreamEnv, and checkInvariants, say the same.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || variables.isProxyDeployment ||
+        variables.initContainers.all(c, !(c.name in variables.litestreamContainers) ||
+          (has(c.env) && c.env == [{'name': 'STORAGE_EMULATOR_HOST', 'value': '{{render.storageHost}}'}] && !has(c.envFrom)))
+      message: "[litestream-env] the Litestream containers' only environment variable is STORAGE_EMULATOR_HOST={{render.storageHost}} and they take none from a ConfigMap or Secret (envFrom), the storage emulator (local profile)"
+      reason: Invalid

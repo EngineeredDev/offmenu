@@ -1,0 +1,18 @@
+# A container web app deployed from GitHub, with SQLite, open to a group and two people.
+name: team-dashboard
+description: "Build health dashboard: CI pass rates per team, refreshed hourly."
+owner: jane.doe@example.org
+coOwner: john.roe@example.org
+tier: 0
+source:
+  githubRepositoryId: "812345678"
+type: container
+port: 3000
+access:
+  groups:
+  - offmenu-users
+  users:
+  - pat.lee@example.org   # visiting from another team
+  - sam.kim@example.org
+database: sqlite
+resources: medium

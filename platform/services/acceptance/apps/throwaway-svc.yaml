@@ -1,0 +1,22 @@
+# Acceptance: the largest shape the platform allows, a
+# tier 1 medium app with all three services (Postgres, Redis, RabbitMQ).
+# It proves the sidecars start in a tier 1 pod whose only way out is its egress proxy
+# (no egress host here, so none), fit the namespace quota, and that the app reaches all three
+# through DATABASE_URL, REDIS_URL and AMQP_URL. Same image as throwaway-pg. Tier 1: its pull
+# request waits for a code owner. Removed after the acceptance run.
+name: throwaway-svc
+description: Throwaway test app, uses Postgres, Redis and RabbitMQ in its own pod at tier 1.
+owner: olivia@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+resources: medium
+services:
+  postgres: 18
+  redis: 8
+  rabbitmq: 4

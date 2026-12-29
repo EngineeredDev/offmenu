@@ -1,0 +1,1 @@
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-apps' &&

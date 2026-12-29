@@ -1,0 +1,9 @@
+
+          || (object.metadata.name == 'allow-storage-egress' && size(variables.spec.podSelector) == 0 &&
+            variables.spec.policyTypes == ['Egress'] && !has(object.spec.ingress) && has(object.spec.egress) &&
+            size(object.spec.egress) == 1 &&
+            object.spec.egress.all(r, has(r.ports) && size(r.ports) == 1 &&
+              r.ports.all(p, (!has(p.protocol) || p.protocol == 'TCP') && has(p.port) && p.port == 4443 && !has(p.endPort)) &&
+              has(r.to) && size(r.to) == 1 && r.to.all(x, x.all(k, k in ['namespaceSelector', 'podSelector']) &&
+                has(x.namespaceSelector) && x.namespaceSelector == {'matchLabels': {'kubernetes.io/metadata.name': 'offmenu-storage'}} &&
+                has(x.podSelector) && x.podSelector == {'matchLabels': {'app.kubernetes.io/name': 'storage'}})))

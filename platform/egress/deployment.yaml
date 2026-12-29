@@ -1,0 +1,110 @@
+# The DNS forwarder: upstream CoreDNS, which logs every query with the
+# client's namespace and pod, answers NXDOMAIN for the blocked tunnel zones and forwards the rest
+# to kube-dns's Service (NodeLocal DNSCache on the node).
+#
+# Two replicas so a crash or a rollout never leaves app pods without DNS: app pods name only this
+# resolver, so with no forwarder their lookups fail (fail closed). One node, so this
+# does not survive a node loss, but neither do the apps.
+#
+# Image: the upstream multi-platform index, pinned by digest. Same digest on registry.k8s.io and
+# docker.io/coredns/coredns:1.15.0 (checked 2026-11-12 with `docker buildx imagetools inspect`);
+# registry.k8s.io has no anonymous pull limit. User 65532 (the image's own), read-only root.
+# The binary carries the file capability cap_net_bind_service; with allowPrivilegeEscalation false
+# (no_new_privs) the kernel refuses to run it unless the container holds that capability already
+# ("exec /coredns: operation not permitted" without it, tested in Docker). Restricted Pod Security
+# allows adding exactly NET_BIND_SERVICE.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: offmenu-dns
+  namespace: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-dns
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: offmenu-dns
+    spec:
+      serviceAccountName: offmenu-dns
+      # The kubernetes plugin reads the API with this ServiceAccount's token (rbac.yaml).
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      # Its own lookups go to kube-dns (forward . /etc/resolv.conf), never to itself.
+      dnsPolicy: ClusterFirst
+      terminationGracePeriodSeconds: 10
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: coredns
+          image: registry.k8s.io/coredns/coredns:v1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+          args: ["-conf", "/etc/coredns/Corefile"]
+          ports:
+            - name: dns
+              containerPort: 53
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 53
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8181
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 5
+          # Upstream CoreDNS's own sizing (170Mi limit). Measured in Docker without the kubernetes
+          # plugin: about 37 MiB; `pods verified` adds the IP, name, namespace and labels of every
+          # pod in the cluster, which is small here.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 70Mi
+            limits:
+              cpu: 200m
+              memory: 170Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              add: [NET_BIND_SERVICE]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/coredns
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: offmenu-dns
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: offmenu-dns
+  namespace: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-dns

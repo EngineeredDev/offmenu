@@ -1,0 +1,11 @@
+# Breaks one rule: a name ending in -pv<digit> is a preview's namespace.
+name: notes-pv2
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users

@@ -1,0 +1,2 @@
+# The collector's identity in Kubernetes (rbac.yaml). The local profile does not run the collector;
+# its in-cluster S3 server takes no pod credential.

@@ -1,0 +1,19 @@
+# op: create
+# needs: static-test
+# expect: forbidden
+# why: kind not in ALLOWED_KINDS
+{
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+    "name": "static-test-dryrun",
+    "namespace": "static-test",
+    "labels": {
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    }
+  },
+  "data": {
+    "a": "b"
+  }
+}

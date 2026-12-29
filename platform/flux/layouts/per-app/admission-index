@@ -1,0 +1,115 @@
+---
+# What the index may write. The index is the
+# Kustomization flux-system/offmenu-index, which applies the bucket's folder flux/ as flux-system/offmenu-index; its RBAC
+# (../applier.yaml) is kustomizations in flux-system and nothing else. Each object it writes is one app Kustomization,
+# offmenu-app-<folder>, every field pinned: the Bucket offmenu-manifests, the folder ./offmenu/<folder> of its own name, the
+# applier offmenu-applier, prune with MirrorPrune, no wait, the fixed intervals; no other field it adds or changes (so
+# no targetNamespace, postBuild, patches, images, components, commonMetadata, name prefix or suffix, decryption,
+# kubeConfig, force, suspend, dependsOn or health checks), and no annotation, label, finalizer or owner reference of its
+# own but Flux's owner labels. A field another manager set (the maintenance commands' suspend and note) may stay as it
+# is. generator/flux.ts checkKustomizations holds the same rules for what the generator writes.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: offmenu-index
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        resources: [kustomizations]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: index-only
+      expression: request.userInfo.username == 'system:serviceaccount:flux-system:offmenu-index'
+  variables:
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: labels
+      expression: "has(variables.obj.metadata.labels) ? variables.obj.metadata.labels : {}"
+    - name: oldLabels
+      expression: "oldObject != null && has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: annotations
+      expression: "has(variables.obj.metadata.annotations) ? variables.obj.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "oldObject != null && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: spec
+      expression: "has(variables.obj.spec) ? variables.obj.spec : {}"
+    - name: oldSpec
+      expression: "oldObject != null && has(oldObject.spec) ? oldObject.spec : {}"
+    - name: folder
+      expression: "variables.obj.metadata.name.startsWith('offmenu-app-') ? variables.obj.metadata.name.substring(12) : ''"
+    # The [namespace] rule's app name test of policy `offmenu-applier` (appNameOk), for the folder; or the platform's folder.
+    - name: reservedNames
+      expression: >-
+        ['default', 'echo', 'platform', 'admin', 'api', 'auth', 'cert-manager',
+        'gatekeeper-system', 'kyverno', 'litestream', 'localhost', 'login', 'mail', 'postgres',
+        'registry', 'sso', 'static', 'static-base', 'status', 'system', 'whoami', 'whoami-debug', 'wpad', 'www']
+    - name: folderOk
+      expression: >-
+        variables.folder == 'platform' || (
+          size(variables.folder) <= 20 &&
+          variables.folder.matches('^[a-z][a-z0-9]*(-[a-z0-9]+)*$') &&
+          !variables.folder.matches('^(kube-|gke-|gmp-|twingate|envoy|flux|offmenu)') &&
+          !(variables.folder in variables.reservedNames) &&
+          !variables.folder.matches('-pr-[0-9]+$') &&
+          (!variables.folder.matches('-pv[0-9]$') || variables.folder.matches('-pv[1-5]$')))
+    - name: pinned
+      expression: "['sourceRef', 'path', 'serviceAccountName', 'prune', 'deletionPolicy', 'wait', 'interval', 'retryInterval', 'timeout', 'force']"
+    - name: ownerKeys
+      expression: "['kustomize.toolkit.fluxcd.io/name', 'kustomize.toolkit.fluxcd.io/namespace']"
+  validations:
+    - expression: >-
+        request.operation == 'CREATE' || (
+          variables.oldLabels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-index' &&
+          variables.oldLabels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system')
+      messageExpression: "'[index-owned] the index may only change or delete Kustomizations it created (labels kustomize.toolkit.fluxcd.io/name=offmenu-index, /namespace=flux-system); ' + request.name + ' is not one'"
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || (
+          variables.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') == 'offmenu-index' &&
+          variables.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system')
+      message: "[index-owned] the Kustomizations the index writes carry kustomize.toolkit.fluxcd.io/name=offmenu-index and /namespace=flux-system"
+      reason: Forbidden
+    - expression: request.operation == 'DELETE' || (request.namespace == 'flux-system' && variables.folderOk)
+      messageExpression: "'[index-name] the index writes only offmenu-app-<folder> in flux-system, the folder platform or an app or preview name the platform admits; not ' + request.namespace + '/' + request.name"
+      reason: Forbidden
+    - expression: >-
+        request.operation == 'DELETE' || (
+          variables.spec.all(k, k in variables.pinned ||
+            (k in variables.oldSpec && variables.oldSpec[k] == variables.spec[k])) &&
+          has(object.spec.sourceRef) && object.spec.sourceRef.all(k, k in ['kind', 'name', 'namespace']) &&
+          object.spec.sourceRef.kind == 'Bucket' && object.spec.sourceRef.name == 'offmenu-manifests' &&
+          (!has(object.spec.sourceRef.namespace) || object.spec.sourceRef.namespace == 'flux-system') &&
+          has(object.spec.path) && object.spec.path == './offmenu/' + variables.folder &&
+          has(object.spec.serviceAccountName) && object.spec.serviceAccountName == 'offmenu-applier' &&
+          object.spec.prune == true &&
+          has(object.spec.deletionPolicy) && object.spec.deletionPolicy == 'MirrorPrune' &&
+          (!has(object.spec.wait) || object.spec.wait == false) &&
+          (!has(object.spec.force) || object.spec.force == false) &&
+          object.spec.interval == '1m0s' &&
+          has(object.spec.retryInterval) && object.spec.retryInterval == '1m0s' &&
+          has(object.spec.timeout) && object.spec.timeout == '2m0s')
+      messageExpression: "'[index-spec] an app Kustomization is exactly as the platform writes it: Bucket offmenu-manifests, path ./offmenu/' + variables.folder + ', as offmenu-applier, prune with MirrorPrune, no wait, interval and retry 1m, timeout 2m, and no other field the index adds or changes'"
+      reason: Invalid
+    - expression: >-
+        request.operation == 'DELETE' || (
+          variables.annotations.all(k, k in variables.oldAnnotations && variables.oldAnnotations[k] == variables.annotations[k]) &&
+          variables.labels.all(k, k in variables.ownerKeys || (k in variables.oldLabels && variables.oldLabels[k] == variables.labels[k])) &&
+          (!has(object.metadata.finalizers) ||
+            (oldObject != null && has(oldObject.metadata.finalizers) && object.metadata.finalizers == oldObject.metadata.finalizers)) &&
+          (!has(object.metadata.ownerReferences) ||
+            (oldObject != null && has(oldObject.metadata.ownerReferences) && object.metadata.ownerReferences == oldObject.metadata.ownerReferences)))
+      message: "[index-metadata] the index adds or changes no annotation, no label but Flux's owner labels, no finalizer and no owner reference"
+      reason: Invalid
+---
+# Binds offmenu-index cluster-wide with Deny; its matchCondition limits it to the index's own requests.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: offmenu-index
+spec:
+  policyName: offmenu-index
+  validationActions: [Deny]

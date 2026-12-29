@@ -1,0 +1,286 @@
+{
+  "//": "Resources in the form `terraform show -json` prints them (access-log.tf), with the example values. Merged into valid-main.json by validate-plan.test.ts.",
+  "resource_changes": [
+    {
+      "address": "google_storage_bucket.access_log",
+      "mode": "managed",
+      "type": "google_storage_bucket",
+      "name": "access_log",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "autoclass": [],
+          "cors": [],
+          "custom_placement_config": [],
+          "default_event_based_hold": null,
+          "deletion_policy": "PREVENT",
+          "effective_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "enable_object_retention": null,
+          "encryption": [],
+          "force_destroy": false,
+          "hierarchical_namespace": [],
+          "ip_filter": [],
+          "labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "lifecycle_rule": [
+            {
+              "action": [
+                {
+                  "storage_class": "",
+                  "type": "Delete"
+                }
+              ],
+              "condition": [
+                {
+                  "age": 90,
+                  "created_before": "",
+                  "custom_time_before": "",
+                  "days_since_custom_time": null,
+                  "days_since_noncurrent_time": null,
+                  "matches_prefix": [
+                    "records/"
+                  ],
+                  "matches_storage_class": [],
+                  "matches_suffix": [],
+                  "noncurrent_time_before": "",
+                  "num_newer_versions": null,
+                  "send_age_if_zero": null,
+                  "send_days_since_custom_time_if_zero": null,
+                  "send_days_since_noncurrent_time_if_zero": null,
+                  "send_num_newer_versions_if_zero": null,
+                  "size_above_bytes": null,
+                  "size_below_bytes": null
+                }
+              ]
+            },
+            {
+              "action": [
+                {
+                  "storage_class": "",
+                  "type": "Delete"
+                }
+              ],
+              "condition": [
+                {
+                  "age": null,
+                  "created_before": "",
+                  "custom_time_before": "",
+                  "days_since_custom_time": null,
+                  "days_since_noncurrent_time": 1,
+                  "matches_prefix": [],
+                  "matches_storage_class": [],
+                  "matches_suffix": [],
+                  "noncurrent_time_before": "",
+                  "num_newer_versions": null,
+                  "send_age_if_zero": null,
+                  "send_days_since_custom_time_if_zero": null,
+                  "send_days_since_noncurrent_time_if_zero": null,
+                  "send_num_newer_versions_if_zero": null,
+                  "size_above_bytes": null,
+                  "size_below_bytes": null,
+                  "with_state": "ARCHIVED"
+                }
+              ]
+            }
+          ],
+          "location": "US-CENTRAL1",
+          "logging": [],
+          "name": "offmenu-access-log-not-a-google-project",
+          "public_access_prevention": "enforced",
+          "requester_pays": null,
+          "retention_policy": [],
+          "soft_delete_policy": [
+            {
+              "retention_duration_seconds": 604800
+            }
+          ],
+          "storage_class": "STANDARD",
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "goog-terraform-provisioned": "true",
+            "keep": "true",
+            "owner": "platform-owner"
+          },
+          "timeouts": null,
+          "uniform_bucket_level_access": true,
+          "versioning": [
+            {
+              "enabled": true
+            }
+          ]
+        },
+        "after_unknown": {
+          "autoclass": [],
+          "cors": [],
+          "custom_placement_config": [],
+          "effective_labels": {},
+          "encryption": [],
+          "hierarchical_namespace": [],
+          "id": true,
+          "ip_filter": [],
+          "labels": {},
+          "lifecycle_rule": [
+            {
+              "action": [
+                {}
+              ],
+              "condition": [
+                {
+                  "matches_prefix": [
+                    false
+                  ],
+                  "matches_storage_class": [],
+                  "matches_suffix": [],
+                  "with_state": true
+                }
+              ]
+            },
+            {
+              "action": [
+                {}
+              ],
+              "condition": [
+                {
+                  "matches_prefix": [],
+                  "matches_storage_class": [],
+                  "matches_suffix": []
+                }
+              ]
+            }
+          ],
+          "logging": [],
+          "project": true,
+          "project_number": true,
+          "retention_policy": [],
+          "rpo": true,
+          "self_link": true,
+          "soft_delete_policy": [
+            {
+              "effective_time": true
+            }
+          ],
+          "terraform_labels": {},
+          "time_created": true,
+          "updated": true,
+          "url": true,
+          "versioning": [
+            {}
+          ],
+          "website": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.access_log[\"records/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "access_log",
+      "index": "records/",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-access-log-not-a-google-project",
+          "force_destroy": false,
+          "name": "records/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.access_log[\"state/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "access_log",
+      "index": "state/",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-access-log-not-a-google-project",
+          "force_destroy": false,
+          "name": "state/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.access_log_records_writer",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "access_log_records_writer",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-access-log-not-a-google-project",
+          "condition": [],
+          "managed_folder": "records/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/offmenu-access-log/sa/collector",
+          "role": "roles/storage.objectCreator"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.access_log_state_writer",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "access_log_state_writer",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "bucket": "offmenu-access-log-not-a-google-project",
+          "condition": [],
+          "managed_folder": "state/",
+          "member": "principal://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/not-a-google-project.svc.id.goog/subject/ns/offmenu-access-log/sa/collector",
+          "role": "roles/storage.objectUser"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        }
+      }
+    }
+  ]
+}

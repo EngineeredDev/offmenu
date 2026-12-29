@@ -1,0 +1,11 @@
+# Breaks one rule: No description.
+name: description-missing
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

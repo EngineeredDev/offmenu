@@ -1,0 +1,13 @@
+# Breaks one rule: postgres is not a database value; it is a service (services: postgres: 18).
+name: database-postgres
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+database: postgres

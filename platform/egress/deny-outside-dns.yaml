@@ -1,0 +1,97 @@
+# Closes port 53 to public resolvers for every app namespace. NOT part of kustomization.yaml: applied on its own with kubectl,
+# because ClusterNetworkPolicy is Preview on GKE ("in preview and is at the alpha
+# level", https://docs.cloud.google.com/kubernetes-engine/docs/how-to/configure-cluster-network-policy;
+# needs GKE 1.36.0-gke.4447000 or later and Dataplane V2, and enable-k8s-cluster-network-policy=true in
+# cilium-config).
+#
+# Why: the baseline allows any port to public addresses, so an app can skip the forwarder by asking
+# a public resolver itself (8.8.8.8:53), and the ngrok agent does exactly that when its own lookup
+# fails (https://ngrok.com/docs/gateway/agent/connectivity.md, "DNS fallback"). A NetworkPolicy
+# cannot say "every port but 53": Dataplane V2 ignores endPort
+# (https://docs.cloud.google.com/kubernetes-engine/docs/how-to/dataplane-v2). An Admin-tier Deny
+# runs before every NetworkPolicy, so the app namespace's own allow-public-egress cannot reopen it.
+#
+# Subject: Flux-owned app namespaces only: part of offmenu, with the owner label Flux puts on what it applies.
+# Selected by Flux's namespace label, which
+# every Flux-applied object carries in both layouts, not by the Kustomization's name (offmenu-apps today,
+# offmenu-app-<app> in the per-app layout); the set of namespaces is the same. Rules, first
+# match wins: Pass (leave to NetworkPolicy) for the forwarder and the cluster's DNS pods; Deny DNS
+# (53) and DNS over TLS (853) anywhere else; Deny 443 to the best-known public DNS-over-HTTPS
+# anycast addresses. The Pass for kube-system keeps apps working whether dnsForwarder is on or off.
+#
+# What it breaks: an app that runs its own resolver to a public server, or calls these addresses
+# on 443 for something other than DNS (nothing should). It does not stop DoH to any other address.
+apiVersion: policy.networking.k8s.io/v1alpha2
+kind: ClusterNetworkPolicy
+metadata:
+  name: offmenu-apps-dns-in-cluster-only
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+spec:
+  tier: Admin
+  priority: 100
+  subject:
+    namespaces:
+      matchLabels:
+        kustomize.toolkit.fluxcd.io/namespace: flux-system
+        app.kubernetes.io/part-of: offmenu
+  egress:
+    - name: pass-forwarder
+      action: Pass
+      to:
+        - pods:
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: offmenu-dns
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: offmenu-dns
+    - name: pass-cluster-dns
+      action: Pass
+      to:
+        - pods:
+            namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: kube-system
+            podSelector:
+              matchExpressions:
+                - key: k8s-app
+                  operator: In
+                  values: [kube-dns, node-local-dns]
+    - name: deny-other-dns
+      action: Deny
+      to:
+        - networks: ["0.0.0.0/0"]
+      protocols:
+        - udp:
+            destinationPort:
+              number: 53
+        - tcp:
+            destinationPort:
+              number: 53
+        - udp:
+            destinationPort:
+              number: 853
+        - tcp:
+            destinationPort:
+              number: 853
+    # Google (dns.google), Cloudflare (1.1.1.1), Quad9, OpenDNS.
+    - name: deny-public-doh
+      action: Deny
+      to:
+        - networks:
+            - 8.8.8.8/32
+            - 8.8.4.4/32
+            - 1.1.1.1/32
+            - 1.0.0.1/32
+            - 9.9.9.9/32
+            - 149.112.112.112/32
+            - 208.67.222.222/32
+            - 208.67.220.220/32
+      protocols:
+        - tcp:
+            destinationPort:
+              number: 443
+        - udp:
+            destinationPort:
+              number: 443

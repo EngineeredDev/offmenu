@@ -1,0 +1,23 @@
+# Written by offmenu init: deploys static-test (https://static-test.offmenu.int) on every push to main.
+name: offmenu deploy
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read, id-token: write }
+concurrency: { group: offmenu-deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: sed -i "s|@BUILT@|$(date -u +%Y-%m-%dT%H:%M:%SZ) from ${GITHUB_SHA:0:12}|" site/index.html
+      - run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C "site" .
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with: { workload_identity_provider: projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/providers/github }
+      - run: |
+          d=$(sha256sum "$RUNNER_TEMP/site.tar.gz" | cut -d' ' -f1); t=$(date -u +%Y-%m-%dT%H:%M:%SZ); b=gs://offmenu-static-not-a-google-project/static-test
+          printf '{"digest":"%s","deployedAt":"%s","deployer":"github:%s/actions/runs/%s","revision":"%s"}\n' "$d" "$t" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" > "$RUNNER_TEMP/current.json"
+          printf '{"v":1,"app":"static-test","kind":"static","digest":"sha256:%s","revision":"%s","time":"%s","deployer":"github:%s/actions/runs/%s","source":"github"}\n' "$d" "$GITHUB_SHA" "$t" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/log.json"
+          gcloud storage cp "$RUNNER_TEMP/site.tar.gz" "$b/releases/$d.tar.gz"
+          curl -sS --fail-with-body -o /dev/null -X POST -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "Content-Type: application/json" --data-binary "@$RUNNER_TEMP/log.json" "https://storage.googleapis.com/upload/storage/v1/b/offmenu-deploy-log-not-a-google-project/o?uploadType=media&ifGenerationMatch=0&name=static-test/${t//[-:]/}-${d:0:12}.json" # create-only: gcloud storage cp needs read access
+          gcloud storage cp "$RUNNER_TEMP/current.json" "$b/release-log/${t//[-:]/}-${d:0:12}.json" --if-generation-match=0
+          gcloud storage cp "$RUNNER_TEMP/current.json" "$b/current.json" --cache-control=no-store

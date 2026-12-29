@@ -1,0 +1,12 @@
+# A static site deployed from a laptop.
+name: manuals
+description: Team manuals, a static site.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users
+database: none

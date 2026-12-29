@@ -1,0 +1,21 @@
+# Wakes manifest-checks.yml when a review is submitted or dismissed (offmenu). Built from
+# the platform repository (infra/scripts/manifest-repo-build.ts).
+#
+# A pull_request_review workflow runs the PR's own copy of this file, so it gets no permissions,
+# reads nothing and decides nothing. manifest-checks.yml re-evaluates the PR from {{manifests.branch}} through its
+# workflow_run trigger. A PR that edits or deletes this file only stops reviews from waking the
+# gate early; it changes files outside apps/, so it needs a code owner anyway.
+name: manifest review relay
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "review event; manifest checks re-evaluate this PR from {{manifests.branch}}"

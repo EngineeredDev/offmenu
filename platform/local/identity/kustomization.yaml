@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The stand-in. Local profile only: `offmenu up` runs setup.ts first (namespace,
+# ConfigMap standin-settings, Secret signing-key), then applies this folder as the local render
+# writes it (<rendered tree>/identity) with server-side apply.
+# The program's ConfigMap is made from standin.ts, so an edit changes its hash and rolls the pod.
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - services.yaml
+  - networkpolicies.yaml
+configMapGenerator:
+  - name: standin-program
+    namespace: offmenu-identity
+    files:
+      - standin.ts
+    options:
+      labels:
+        app.kubernetes.io/name: standin

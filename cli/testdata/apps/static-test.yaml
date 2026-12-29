@@ -1,0 +1,11 @@
+# Test app for cli/offmenu.test.mjs and the dry runs. Never published.
+name: static-test
+description: Static test site for the offmenu deploy command.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users

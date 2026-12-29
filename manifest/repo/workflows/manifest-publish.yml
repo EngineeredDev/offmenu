@@ -1,0 +1,102 @@
+# Publish on merge (offmenu): every change that reaches {{manifests.branch}} is published to the bucket the
+# cluster's Flux reads, with no human step. Built from the platform repository
+# (infra/scripts/manifest-repo-build.ts): change it there, then export again.
+#
+# Triggers. Merges by the gate (manifest-checks.yml) use the workflow's token, and "events
+# triggered by the GITHUB_TOKEN, with the exception of workflow_dispatch and repository_dispatch,
+# will not create a new workflow run", so they never fire `push`. workflow_run on the gate catches
+# them without giving the gate any new permission; push catches hand merges and pushes to {{manifests.branch}};
+# workflow_dispatch re-runs a publish by hand. workflow_run always runs this file as it is on the
+# default branch, and the chain review relay -> gate -> this file is three levels, the most
+# GitHub runs. Every run publishes the current {{manifests.branch}}, so a run with nothing to do is a no-op.
+#
+{{?previews}}
+# Previews. On the schedule ({{previews.stepMinutes}}
+# minutes, previews.stepMinutes of the platform configuration) and by hand, the job `previews` first turns the app
+# repositories' preview requests into preview records and slot content, and removes expired and closed previews. It
+# never publishes; the job `publish` runs after it whether it succeeded or not, so a preview failure never blocks a
+# publish. On push and workflow_run the job `previews` is skipped and the publish runs as before. Scheduled runs happen
+# only on the repository's default branch: {{manifests.branch}} must be it. This part is written only for a
+# configuration with the previews group, which an installation adds once its preview grants are applied.
+#
+{{/previews}}
+# Identity. Only this file, on {{manifests.branch}}, in this repository, can obtain write access to the bucket:
+# the Workload Identity provider `manifests` (platform: infra/terraform/main/manifest-publish.tf)
+# admits a token only when repository_id, ref, workflow_ref, job_workflow_ref, event_name and
+# runner_environment all match. The gate and any workflow on a branch get nothing.
+name: manifest publish
+
+on:
+  push:
+    branches: [{{manifests.branch}}]
+  workflow_run:
+    workflows: [manifest checks]
+    types: [completed]
+{{?previews}}
+  schedule:
+    - cron: "{{previews.stepCron}}"
+{{/previews}}
+  workflow_dispatch: {}
+
+permissions: {}
+
+# One publish at a time, never cancelled half-way; a newer pending run replaces an older pending one.
+concurrency:
+  group: manifest-publish
+  cancel-in-progress: false
+
+jobs:
+{{?previews}}
+  previews:
+    if: github.ref == 'refs/heads/{{manifests.branch}}' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read   # the checkout of {{manifests.branch}}
+      id-token: write  # GitHub's identity token, exchanged at Google STS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: {{manifests.branch}}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          # Direct Workload Identity Federation: no service account, no key.
+          workload_identity_provider: projects/{{gcp.projectNumber}}/locations/global/workloadIdentityPools/{{github.workloadIdentityPool}}/providers/manifests
+      - name: Previews
+        run: node platform/infra/scripts/previews-ci.ts --apps apps
+
+{{/previews}}
+  publish:
+{{?previews}}
+    needs: [previews]
+    # !cancelled(): runs after the job previews whatever its result, and when it was skipped (push, workflow_run).
+    if: ${{ !cancelled() && github.ref == 'refs/heads/{{manifests.branch}}' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
+{{/previews}}
+{{!previews}}
+    if: github.ref == 'refs/heads/{{manifests.branch}}' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+{{/previews}}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read   # the checkout of {{manifests.branch}}
+      id-token: write  # GitHub's identity token, exchanged at Google STS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: {{manifests.branch}}
+          # History: an app whose manifest was removed is kept live from its last manifest.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          # Direct Workload Identity Federation: no service account, no key.
+          workload_identity_provider: projects/{{gcp.projectNumber}}/locations/global/workloadIdentityPools/{{github.workloadIdentityPool}}/providers/manifests
+      - name: Publish {{manifests.branch}}
+        run: node platform/infra/scripts/publish-ci.ts --apps apps --repo .

@@ -1,0 +1,91 @@
+# The identity every Flux apply runs as. kustomize-controller has no cluster-admin
+# binding (install/kustomization.yaml removes it); it impersonates this ServiceAccount for every
+# Kustomization (--default-service-account=offmenu-applier, and spec.serviceAccountName in
+# sync.yaml). Impersonation sets only the user name, system:serviceaccount:flux-system:offmenu-applier
+# (fluxcd/pkg runtime/v0.122.0 client/impersonator.go setImpersonationConfig), which is what
+# admission/policy.yaml matches.
+#
+# Rights: exactly the kinds in generator/generate.ts ALLOWED_KINDS, and nothing else.
+#   - Cluster-wide (app namespaces are created on the fly): Namespace and the namespaced app
+#     kinds. This is broad: RBAC alone would let it create, change or delete these kinds in
+#     ANY namespace, kube-system included. admission/policy.yaml is what bounds it (owned
+#     objects only, app namespaces only, fixed fields), so it must be applied first.
+#   - Local profile: no Twingate kind at all, so no Role in a Twingate namespace.
+# Verbs: kustomize-controller uses server-side apply (patch), dry-run apply, get for drift, and
+# delete for pruning; list/watch for its health checks.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: offmenu-applier
+  namespace: flux-system
+# No Pod ever runs as it; impersonation needs no token.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: offmenu-applier
+rules:
+  - apiGroups: [""]
+    resources:
+      - namespaces
+      - serviceaccounts
+      - resourcequotas
+      - limitranges
+      - services
+      - persistentvolumeclaims
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [httproutes]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [securitypolicies, backendtrafficpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: offmenu-applier
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: offmenu-applier
+subjects:
+  - kind: ServiceAccount
+    name: offmenu-applier
+    namespace: flux-system
+---
+# kustomize-controller may impersonate this one ServiceAccount and nothing else. Impersonating a
+# ServiceAccount is checked as the verb impersonate on resource serviceaccounts in its own
+# namespace, so a namespaced Role is enough.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kustomize-controller-impersonate-applier
+  namespace: flux-system
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [{{layout:applier-impersonate-names}}]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kustomize-controller-impersonate-applier
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kustomize-controller-impersonate-applier
+subjects:
+  - kind: ServiceAccount
+    name: kustomize-controller
+    namespace: flux-system
+{{layout:applier-index}}

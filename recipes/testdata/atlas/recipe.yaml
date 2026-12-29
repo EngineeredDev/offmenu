@@ -1,0 +1,89 @@
+format: 1
+name: atlas
+title: Atlas
+summary: Atlas, a made-up review tool, web and worker in one pod.
+version: 1
+upstream:
+  homepage: https://atlas.example.com/
+  source: https://github.com/example/atlas
+  license: MIT
+  docs:
+    - https://github.com/example/atlas
+  checkedOn: '2026-12-02'
+image:
+  # Not published: the digest is a placeholder.
+  repository: ghcr.io/example/atlas
+  tag: v1.0.0
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  platforms:
+    - linux/amd64
+  allowPaths:
+    - app/config/ca-bundle.pem
+    - usr/local/lib/node_modules/npm/.npmrc
+  smokeTest: false
+rolloutTimeoutSeconds: 600
+signIn:
+  mode: header
+  headers:
+    - X-User
+    - X-User-Id
+    - X-User-Groups
+  autoCreate: true
+  localLogin: none
+  settings:
+    - HEADER_SIGN_IN_ENABLED
+    - HEADER_SIGN_IN_SOURCE
+    - HEADER_SIGN_IN_GROUP
+    - HEADER_SIGN_IN_ENROLLMENT_ENABLED
+access:
+  requireGroup: true
+parameters:
+  tenantHost:
+    description: The Twingate tenant's host name, which header mode names in its settings.
+    type: host
+    required: true
+  bootstrapServerUrl:
+    description: The address the bootstrap checks SERVER_URL against, for its own process only.
+    type: url
+    required: true
+  enrollmentTeamAccountId:
+    description: The team account a first visit joins; the bootstrap prints it.
+    type: integer
+    default: '3'
+  enrollmentReviewerProjectIds:
+    description: The projects a first visit reviews, comma-separated; the bootstrap prints them.
+    type: string
+    pattern: '^[0-9]{1,9}(,[0-9]{1,9}){0,9}$'
+    default: '1'
+  githubAppId:
+    description: The GitHub app's ID, for pull request comments and statuses (optional).
+    type: integer
+  githubAppSlug:
+    description: The GitHub app's slug, for its page link (with githubAppId).
+    type: string
+    pattern: '^[a-z0-9]{1,39}(-[a-z0-9]{1,39}){0,19}$'
+secrets:
+  ENCRYPTION_KEY:
+    from: generate
+    bytes: 32
+    encoding: hex
+    description: Encrypts Atlas's stored tokens; a new database has nothing to decrypt.
+  SERVER_SESSION_SECRET:
+    from: generate
+    bytes: 32
+    encoding: hex
+    description: Signs Atlas's session cookies.
+  AWS_ACCESS_KEY_ID:
+    from: person
+    description: The access ID of an HMAC key of the app's bucket service account (README, After install).
+  AWS_SECRET_ACCESS_KEY:
+    from: person
+    description: The secret of that HMAC key.
+  GITHUB_APP_PRIVATE_KEY:
+    from: person
+    if: githubAppId
+    description: The GitHub app's private key, a PEM.
+  GITHUB_WEBHOOK_SECRET:
+    from: person
+    if: githubAppId
+    description: The GitHub app's webhook secret.

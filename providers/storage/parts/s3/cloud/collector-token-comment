@@ -1,0 +1,1 @@
+        # - aws/token: audience {{render.s3Audience}}, exchanged at {{s3.stsEndpoint}} for the collector's role.

@@ -1,0 +1,11 @@
+# Breaks one rule: everyone: false (only true is meaningful).
+name: everyone-false
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: false

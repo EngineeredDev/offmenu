@@ -1,0 +1,13 @@
+# A static site deployed from a laptop:
+#   mise exec -- node cli/offmenu.ts deploy manuals --from <checkout> --build "npm ci && npm run build" --out dist
+name: manuals
+description: Team manuals, a static site.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users
+database: none

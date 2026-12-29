@@ -1,0 +1,28 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "throwaway-pg",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "throwaway-pg",
+    "namespace": "throwaway-pg"
+  },
+  "spec": {
+    "ports": [
+      {
+        "name": "http",
+        "port": 80,
+        "targetPort": "http"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/name": "throwaway-pg"
+    },
+    "type": "ClusterIP"
+  }
+}

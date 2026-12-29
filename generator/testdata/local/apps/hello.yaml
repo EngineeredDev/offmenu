@@ -1,0 +1,15 @@
+# A plain container app, open to one person, told the visitor's ID and groups.
+name: hello
+description: A sample web app.
+owner: bob@example.com
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  users:
+    - alice@example.com
+identity:
+  id: true
+  groups: true

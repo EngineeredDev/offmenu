@@ -1,0 +1,68 @@
+# Helm values for oci://docker.io/envoyproxy/gateway-helm, version v1.10.0 (chart digest
+# sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7).
+# Release name eg, namespace envoy-gateway-system (created by namespaces.yaml, not by Helm).
+#
+# Install with --skip-crds and crds.enabled=false: the CRDs are applied separately from
+# oci://docker.io/envoyproxy/gateway-crds-helm v1.10.0 (Gateway API v1.6.1 standard channel plus
+# Envoy Gateway's own).
+
+global:
+  images:
+    envoyGateway:
+      # Controller, certgen Job and the proxies' shutdown-manager sidecar all use this image.
+      # Docker Hub, public. Digest of the v1.10.0 index as published 2026-11-06.
+      image: docker.io/envoyproxy/gateway:v1.10.0@sha256:c2243d43518bed91d3ed8c2db849a4b7a14ac9b96eb019f2ab104bb1ca8572b1
+
+crds:
+  enabled: false
+
+deployment:
+  envoyGateway:
+    # Chart default is 100m / 256Mi requests and a 1Gi memory limit. One Gateway, a handful of
+    # routes: the controller idles well under 256Mi.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+  pod:
+    labels:
+      app.kubernetes.io/part-of: offmenu
+
+# Chart default is ClusterIP already; kept explicit. This is the controller's xDS Service, not
+# Envoy's data-plane Service (that one is set in envoyproxy.yaml).
+service:
+  type: ClusterIP
+
+# The pre-install/pre-upgrade certgen Job sets no resources by default (rule 4: requests on
+# everything). It runs for a few seconds.
+certgen:
+  job:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
+    pod:
+      labels:
+        app.kubernetes.io/part-of: offmenu
+
+# The topology injector is a mutating webhook the API server calls on every Envoy pod binding,
+# to copy the node's zone onto the pod. One zonal node makes it pointless, and the webhook would
+# need an ingress rule from the control plane. Off.
+topologyInjector:
+  enabled: false
+
+config:
+  envoyGateway:
+    gateway:
+      controllerName: gateway.envoyproxy.io/gatewayclass-controller
+    provider:
+      type: Kubernetes
+    logging:
+      level:
+        default: info

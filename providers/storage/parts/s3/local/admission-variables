@@ -1,0 +1,17 @@
+    # The s3 storage provider, local profile.
+    # No pod credential: the fetcher reads unsigned, and Litestream, which cannot send an unsigned
+    # request, gets the key pair `offmenu up` made for this installation (local.litestreamKey).
+    - name: s3PodCredential
+      expression: "false"
+    - name: s3Endpoint
+      expression: "'{{storage.endpoint}}'"
+    - name: s3Audience
+      expression: "''"
+    - name: s3ReplicaUrl
+      expression: "'s3://{{sqlite.backupBucket}}/' + request.namespace + '/app.db?endpoint={{storage.endpoint}}&region={{s3.region}}&forcePathStyle={{s3.pathStyle}}'"
+    - name: s3LitestreamEnv
+      expression: >-
+        [{'name': 'AWS_ACCESS_KEY_ID', 'value': '{{render.litestreamKeyId}}'},
+         {'name': 'AWS_SECRET_ACCESS_KEY', 'value': '{{render.litestreamKeySecret}}'}]
+    - name: s3FetcherEnv
+      expression: "[]"

@@ -1,0 +1,64 @@
+# op: create
+# needs: static-test
+# expect: [route-rules]
+# why: a route that leaves the app told X-Forwarded-Proto: http
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "HTTPRoute",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "static-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "static-test-dryrun",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "hostnames": [
+      "static-test.offmenu.int"
+    ],
+    "parentRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "Gateway",
+        "name": "offmenu",
+        "namespace": "envoy-gateway-system",
+        "sectionName": "http"
+      }
+    ],
+    "rules": [
+      {
+        "backendRefs": [
+          {
+            "kind": "Service",
+            "name": "static-test",
+            "port": 80
+          }
+        ],
+        "filters": [
+          {
+            "requestHeaderModifier": {
+              "remove": [
+                "X-Twingate-GAT"
+              ]
+            },
+            "type": "RequestHeaderModifier"
+          }
+        ],
+        "matches": [
+          {
+            "path": {
+              "type": "PathPrefix",
+              "value": "/"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

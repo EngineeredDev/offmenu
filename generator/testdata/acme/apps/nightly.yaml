@@ -1,0 +1,9 @@
+# A worker: no route, no access block.
+name: nightly
+description: Nightly report job.
+owner: kim.ng@acme.example
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker

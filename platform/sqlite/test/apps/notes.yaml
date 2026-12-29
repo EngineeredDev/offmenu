@@ -1,0 +1,14 @@
+# Acceptance app: a row store backed by SQLite with
+# Litestream backup. Not in apps/: copy it there for the acceptance run and
+# removes it afterwards.
+name: notes
+description: SQLite and Litestream acceptance app for the tests.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+database: sqlite

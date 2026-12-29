@@ -1,0 +1,59 @@
+# Namespace offmenu-sleep. Default deny both ways; nothing connects to the controller (it serves
+# nothing). It reaches DNS and the API server only: no Google, no internet, no app.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-sleep
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Same rule as platform/accesslog/networkpolicies.yaml: kube-dns and node-local-dns.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: offmenu-sleep
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# The control plane's private endpoint, as in platform/accesslog and platform/flux. If it
+# changes, change all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: offmenu-sleep
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-sleep
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.2/32
+      ports:
+        - protocol: TCP
+          port: 443

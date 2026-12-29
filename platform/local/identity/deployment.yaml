@@ -1,0 +1,118 @@
+# The stand-in (standin.ts). One replica: the key is the same in every pod, but the
+# laptop has one browser and one port.
+#
+# Image: the Node base the platform's own programs use (platform/services/backup/cronjob.yaml), by
+# digest; the program comes from the ConfigMap kustomize makes of standin.ts, so nothing is built.
+# Restricted Pod Security, uid 10001, read-only root, no ServiceAccount token: it never talks to the
+# API server.
+#
+# Before this applies, setup.ts creates the two objects the pod mounts and that hold installation
+# values: ConfigMap standin-settings (from the local configuration) and Secret signing-key.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: standin
+  namespace: offmenu-identity
+  labels:
+    app.kubernetes.io/name: standin
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: standin
+  namespace: offmenu-identity
+  labels:
+    app.kubernetes.io/name: standin
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: standin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: standin
+    spec:
+      serviceAccountName: standin
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 5
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: standin
+          image: docker.io/library/node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+          command: [node, --max-old-space-size=64, /app/standin.ts]
+          env:
+            - name: STANDIN_SETTINGS
+              value: /etc/standin/settings/settings.json
+            - name: STANDIN_KEY
+              value: /var/run/standin/key/signing-key.pem
+            # Where the Twingate Gateway sends traffic in the cloud profile: Envoy's proxy Service.
+            - name: STANDIN_UPSTREAM
+              value: envoy-offmenu.envoy-gateway-system.svc.cluster.local:80
+            - name: STANDIN_BROWSER_PORT
+              value: "8080"
+            - name: STANDIN_KEYS_PORT
+              value: "8081"
+          ports:
+            - name: browser
+              containerPort: 8080
+            - name: keys
+              containerPort: 8081
+          # The kubelet's probes come from the node, which kindnet admits under default deny
+          # (tested).
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: keys
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: keys
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+              ephemeral-storage: 16Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+              ephemeral-storage: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: program
+              mountPath: /app
+              readOnly: true
+            - name: settings
+              mountPath: /etc/standin/settings
+              readOnly: true
+            - name: key
+              mountPath: /var/run/standin/key
+              readOnly: true
+      volumes:
+        - name: program
+          configMap:
+            name: standin-program
+        - name: settings
+          configMap:
+            name: standin-settings
+        # Readable by the pod's group (fsGroup) only.
+        - name: key
+          secret:
+            secretName: signing-key
+            defaultMode: 0440

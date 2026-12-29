@@ -1,0 +1,27 @@
+# op: create
+# needs: none
+# expect: [twingate-access]
+# why: grant by id
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "wildcard-group-offmenu-admission-test-00000000",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    },
+    "principalId": "R3JvdXA6MQ=="
+  }
+}

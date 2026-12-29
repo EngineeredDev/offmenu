@@ -1,0 +1,13 @@
+# Breaks one rule: a tier 1 app has database: none.
+name: tier-1-sqlite
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+database: sqlite

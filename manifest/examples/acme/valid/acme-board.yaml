@@ -1,0 +1,17 @@
+# Fixture for the acme configuration (examples/config/acme.json): not an app of this installation.
+name: acme-board
+description: A task board for the platform team.
+owner: sam.dev@acme.example
+coOwner: pat.lead@acme.example
+tier: 0
+source:
+  githubRepositoryId: "4100001"
+type: container
+port: 8080
+access:
+  groups:
+    - Tools Users
+  users:
+    - sam.dev@acme.example
+uses:
+  - acme-wiki

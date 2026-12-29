@@ -1,0 +1,15 @@
+# Breaks one rule: only the app named portal may declare platform access.
+name: platform-not-portal
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+platform:
+  read:
+    - apps

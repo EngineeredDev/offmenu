@@ -1,0 +1,174 @@
+# The cluster ingress. Apply after the CRDs and the Helm release.
+#
+#   EnvoyProxy     data-plane settings: ClusterIP Service, pinned image, resources, access log
+#   GatewayClass   offmenu, Envoy Gateway's controller, every Gateway of it uses the EnvoyProxy
+#   Gateway        one HTTP listener on port 80 for *.{{domain}}
+#   ClientTrafficPolicy  identity-header hygiene for every request entering the Gateway
+#
+# Never public: Envoy Gateway's default for a Gateway's Service is type LoadBalancer
+# (api/v1alpha1/shared_types.go KubernetesServiceSpec.Type, "+kubebuilder:default:=LoadBalancer",
+# v1.10.0). envoyService.type: ClusterIP below overrides it for every Gateway of this class.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: offmenu
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        # Must stay ClusterIP: no LoadBalancer, no NodePort, no external IP.
+        type: ClusterIP
+        # A fixed name, so the Twingate Gateway can point *.{{domain}} at
+        # envoy-offmenu.envoy-gateway-system.svc.cluster.local. Fixed names mean one Gateway per
+        # GatewayClass; a second Gateway needs its own class and EnvoyProxy.
+        name: envoy-offmenu
+      envoyDeployment:
+        name: envoy-offmenu
+        replicas: 1
+        pod:
+          labels:
+            app.kubernetes.io/part-of: offmenu
+        container:
+          # The image Envoy Gateway v1.10.0 defaults to (api/v1alpha1/shared_types.go
+          # DefaultEnvoyProxyImage), stated here so a controller upgrade cannot change it silently.
+          image: docker.io/envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+          # Envoy Gateway's default is 100m / 512Mi requests and no limits. One listener and a
+          # few routes need far less memory; the limit keeps a leak from starving the node.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      # The shutdown-manager sidecar has fixed requests (10m / 32Mi) set by Envoy Gateway and
+      # gets its limits from the namespace LimitRange.
+  # The access log: one JSON line per request on Envoy's stdout, which GKE ships to
+  # Cloud Logging. This replaces Envoy Gateway's
+  # default access log (same sink, about the same volume). With no `type`, it applies to every
+  # route and, for a request no route matches, to the listener.
+  #
+  # - user: the verified token's user.username, read from the JWT filter's metadata
+  #   (payload_in_metadata "{{jwt.provider}}"), not from a header, so a client cannot forge it. Empty
+  #   (null) when no token verified (401) or no route matched.
+  # - path: without the query string, which may carry secrets.
+  # - The token ({{jwt.tokenHeader}}) is never logged.
+  # Checked on the pinned proxy image (envoy distroless-v1.40.2) with throwaway tokens.
+  telemetry:
+    accessLog:
+      settings:
+        - format:
+            type: JSON
+            json:
+              log_type: offmenu-access
+              start_time: "%START_TIME%"
+              host: "%REQ(:AUTHORITY)%"
+              route: "%ROUTE_NAME%"
+              user: "%DYNAMIC_METADATA(envoy.filters.http.jwt_authn:{{jwt.provider}}:{{render.accessLogUser}})%"
+              method: "%REQ(:METHOD)%"
+              path: "%PATH(NQ:ORIG_OR_PATH)%"
+              status: "%RESPONSE_CODE%"
+              status_details: "%RESPONSE_CODE_DETAILS%"
+              response_flags: "%RESPONSE_FLAGS%"
+              content_type: "%RESP(CONTENT-TYPE)%"
+              duration_ms: "%DURATION%"
+              bytes_sent: "%BYTES_SENT%"
+              user_agent: "%REQ(USER-AGENT)%"
+              request_id: "%REQ(X-REQUEST-ID)%"
+              upstream_host: "%UPSTREAM_HOST%"
+          sinks:
+            - type: File
+              file:
+                path: /dev/stdout
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: offmenu
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: offmenu
+    namespace: envoy-gateway-system
+---
+# Listener: plain HTTP on 80 for *.{{domain}}. In 1.6 the Twingate Gateway terminates the
+# client's TLS 1.3 and forwards to <name>.{{domain}}:<upstream port> with the TwingateResource's
+# upstream tlsMode, default NONE (plain HTTP), keeping the client's Host header
+# (gateway internal/backend/webapp/handler.go rewrite(): r.Out.Host = r.In.Host). So this
+# listener matches what 1.6 sends with upstream port 80 and tlsMode NONE.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{gatewayParentRef.name}}
+  namespace: {{gatewayParentRef.namespace}}
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  gatewayClassName: offmenu
+  listeners:
+    - name: {{gatewayParentRef.sectionName}}
+      protocol: HTTP
+      port: 80
+      hostname: "*.{{domain}}"
+      allowedRoutes:
+        kinds:
+          - kind: HTTPRoute
+        # Routes only from app namespaces made from the baseline template (it sets the
+        # part-of label), never from the platform's own namespaces.
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: app.kubernetes.io/part-of
+                operator: In
+                values: [offmenu]
+              - key: kubernetes.io/metadata.name
+                operator: NotIn
+                values: [envoy-gateway-system, twingate, twingate-connector{{provider:identity:excluded-namespace?}}]
+---
+# Identity-header hygiene for every request, before routing and before any filter runs:
+#
+# - X-User is removed. jwt_authn's claim_to_headers APPENDS the claim value (Envoy v1.40.2
+#   source/extensions/filters/http/jwt_authn/authenticator.cc addJWTClaimToHeader:
+#   headers_->addCopy). Envoy v1.40.2 also strips client-supplied claim headers at the start of
+#   the jwt_authn filter (filter.cc decodeHeaders -> sanitizePayloadHeaders, envoy #46586,
+#   behind a reloadable feature that defaults on), so this is defense in depth: it holds for
+#   any route, with or without a JWT, and if that runtime default ever changes. Early header
+#   mutation runs before routing and before every HTTP filter.
+# - X-User-Groups is removed the same way: the portal's policy copies the token's
+#   user.groups into it (generator PLATFORM_READ), so no client may send its own.
+# - X-User-Id likewise: an app that opts in (manifest `identity`, generator IDENTITY)
+#   gets the token's user.id in it, and X-User-Groups as above. Removed for every app, opted in or
+#   not, because jwt_authn's own clean-up only covers the headers of the route's own policy. The
+#   generator test "the Gateway removes a client's copy of every identity header" keeps this list
+#   equal to what any SecurityPolicy can emit.
+# - Headers with underscores are dropped, so X_User (which some frameworks read as X-User,
+#   e.g. CGI/WSGI HTTP_X_USER) cannot be smuggled past both removals, which match the exact
+#   name only. Envoy's default is to allow them.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: offmenu
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: {{gatewayParentRef.name}}
+  headers:
+    withUnderscoresAction: DropHeader
+    earlyRequestHeaders:
+      remove:
+        - X-User
+        - X-User-Id
+        - X-User-Groups

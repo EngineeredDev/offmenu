@@ -1,0 +1,61 @@
+# The one source, and the index: the one Kustomization the platform applies in the per-app layout.
+#
+# Flow: infra/scripts/publish.ts generates every app's objects and syncs them to
+# gs://offmenu-manifests-not-a-google-project/offmenu/, with the folder flux/ that holds one Kustomization per
+# folder. source-controller polls that prefix every minute and packs it into an artifact; a new artifact revision
+# triggers kustomize-controller at once. The index applies ./offmenu/flux as flux-system/offmenu-index: it creates,
+# changes and prunes the app Kustomizations offmenu-app-<folder>, and each of those applies ./offmenu/<folder> as
+# flux-system/offmenu-applier and prunes what left that folder. Nothing pushes into the cluster.
+#
+# Field reference: source-controller v1.10.1 docs/spec/v1/buckets.md, kustomize-controller
+# v1.10.1 docs/spec/v1/kustomizations.md (Flux v2.10.0).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: Bucket
+metadata:
+  name: offmenu-manifests
+  namespace: flux-system
+spec:
+  # provider gcp, no secretRef and no serviceAccountName: source-controller uses its own
+  # identity, the Kubernetes ServiceAccount flux-system/source-controller through GKE Workload
+  # Identity Federation, granted directly on the bucket (infra/terraform/main/flux.tf). No Google
+  # service account, no key.
+  provider: gcp
+  endpoint: storage.googleapis.com
+  bucketName: offmenu-manifests-not-a-google-project
+  # Server-side filter; object keys keep the prefix, so the artifact holds offmenu/<app>/...
+  prefix: offmenu/
+  # Polling period. The acceptance limit is 5 minutes from publish to objects; this leaves about
+  # 4 for the apply.
+  interval: 1m0s
+  # For listing and fetching all objects, per reconcile.
+  timeout: 60s
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: offmenu-index
+  namespace: flux-system
+spec:
+  sourceRef:
+    kind: Bucket
+    name: offmenu-manifests
+  # The app Kustomizations, one file per folder, and the generator's marker (.offmenu-generated): an empty app set is
+  # this folder with the marker alone, and a wiped bucket makes the path disappear, so Flux then fails with "path not
+  # found" instead of pruning every app.
+  path: ./offmenu/flux
+  # Runs as this ServiceAccount, which may write Kustomizations in flux-system only (applier.yaml); the admission
+  # policy offmenu-index pins every field of what it writes.
+  serviceAccountName: offmenu-index
+  # Removing an app's folder removes its Kustomization, whose own finalizer then deletes the app's objects
+  # (deletionPolicy MirrorPrune on each app Kustomization), except those annotated
+  # kustomize.toolkit.fluxcd.io/prune: disabled (the namespace and volume of every app with a database).
+  prune: true
+  # Removing the index (for example while uninstalling Flux) leaves the app Kustomizations and the apps as they are.
+  deletionPolicy: Orphan
+  interval: 1m0s
+  retryInterval: 1m0s
+  # Each app Kustomization reports its own readiness (offmenu status); the index waits for none.
+  wait: false
+  timeout: 2m0s
+  # No targetNamespace: every generated object already names its namespace, and the Twingate
+  # objects must stay in twingate-gateway.

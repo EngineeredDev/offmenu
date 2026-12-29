@@ -1,0 +1,31 @@
+# op: apply
+# needs: notes-pv1
+# expect: allow
+# why: a preview's claim: no prune protection, no backup label
+{
+  "apiVersion": "v1",
+  "kind": "PersistentVolumeClaim",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes-pv1",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "data",
+    "namespace": "notes-pv1"
+  },
+  "spec": {
+    "accessModes": [
+      "ReadWriteOncePod"
+    ],
+    "resources": {
+      "requests": {
+        "storage": "2Gi"
+      }
+    }
+  }
+}

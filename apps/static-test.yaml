@@ -1,0 +1,14 @@
+# The first app deployed from GitHub: github.com/example-org/offmenu-static-test-app,
+# a one-page site. Its workflow (examples/static-test-app/, written by offmenu init) uploads to
+# gs://offmenu-static-not-a-google-project/static-test/; no laptop deploy, no publish per change.
+name: static-test
+description: Test site for static deploys from GitHub.
+owner: olivia@example.org
+tier: 0
+source:
+  githubRepositoryId: "900000000003"
+type: static
+access:
+  groups:
+    - offmenu-users
+database: none

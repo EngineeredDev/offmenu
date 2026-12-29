@@ -1,0 +1,20 @@
+# The tier 1 test app. It holds one secret, TEST_TOKEN,
+# and may reach one host, example.com. It reports only a hash of the secret and tries the
+# outbound cases of the acceptance check on request. Tier 1: its pull request waits for a code
+# owner. Remove it after the acceptance check.
+name: tier1-test
+description: Test app for tier 1, reports a hash of its secret and tries outbound connections
+owner: olivia@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+secrets:
+  - TEST_TOKEN
+egress:
+  hosts:
+    - example.com

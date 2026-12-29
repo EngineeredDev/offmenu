@@ -1,0 +1,75 @@
+# Namespace twingate (operator). Default deny both ways; egress only to:
+#   - kube-dns (UDP/TCP 53)
+#   - the Kubernetes API server (TCP 443 in the node subnet, see below)
+#   - TCP 443 to public addresses, for https://offmenu.twingate.example/api/graphql/
+#
+# API server: pods reach it through the `kubernetes` Service (10.22.0.1:443). Dataplane V2
+# evaluates policy after the Service is translated to its endpoint, so the rule must match the
+# endpoint, not the ClusterIP. This cluster has no master_ipv4_cidr_block, so GKE puts the private
+# control-plane endpoint in offmenu-subnet 10.20.0.0/22 (infra/terraform/main/cluster.tf). Check
+# before applying: kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes
+# must show one address in 10.20.0.0/22 on port 443. Narrow to that address /32 once known.
+#
+# Twingate API: Kubernetes NetworkPolicy cannot match a DNS name. "TCP 443 to any non-private
+# address" is the narrowest rule that works without GKE FQDN network policy, and it is weaker than
+# "only the Twingate API".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: twingate
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: operator-egress
+  namespace: twingate
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              # NodeLocal DNSCache is on: pods' DNS goes to node-local-dns first.
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.0/22
+      ports:
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

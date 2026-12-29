@@ -1,0 +1,10 @@
+# A static site open to every visitor (the local profile's test manifests).
+name: site
+description: A static sample site.
+owner: alice@example.com
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

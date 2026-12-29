@@ -1,0 +1,99 @@
+# What the sleep controller may write, enforced in the API server. RBAC (rbac.yaml) lets
+# it patch any Deployment in any namespace; this policy bounds that to exactly sleep and wake:
+#
+#   [sleep-op]        only UPDATE (its server-side apply) of the Deployment itself: never create,
+#                     delete, or the scale subresource
+#   [sleep-namespace] only the app's own Deployment (name = namespace) in an app namespace that
+#                     Flux owns (the same labels admission/policy.yaml checks for the applier):
+#                     never kube-system, platform namespaces, echo or anything hand-made
+#   [sleep-marked]    only a Deployment the generator marked asleep (offmenu.dev/asleep-since,
+#                     written by Flux from a sleep record), and it cannot change or remove that mark
+#   [sleep-replicas]  replicas 0 or 1 only
+#   [sleep-only]      nothing else changes: pod template (image, command, volumes, service
+#                     account, everything that runs), selector, strategy, the other spec fields,
+#                     labels, owner references, finalizers, and every annotation except
+#                     offmenu.dev/woken-at
+#   [sleep-woken]     woken-at, when set, is a UTC time
+#
+# So a compromised controller can at worst put a marked app to sleep or wake it (availability),
+# never run other code or touch another object. ValidatingAdmissionPolicy: GA since Kubernetes
+# 1.30, no webhook. Proven in kind by test/local-kind.sh (allowed and denied cases).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: offmenu-sleep
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [deployments, deployments/scale]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: sleep-controller-only
+      expression: request.userInfo.username == 'system:serviceaccount:offmenu-sleep:controller'
+  variables:
+    - name: asleep
+      expression: "'offmenu.dev/asleep-since'"
+    - name: woken
+      expression: "'offmenu.dev/woken-at'"
+    - name: isUpdate
+      expression: request.operation == 'UPDATE' && (!has(request.subResource) || request.subResource == '') && oldObject != null && object != null
+    - name: oldAnn
+      expression: "variables.isUpdate && has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: newAnn
+      expression: "variables.isUpdate && has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: nsOwned
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('') in
+          ['offmenu-apps', 'offmenu-app-' + namespaceObject.metadata.name] &&
+        namespaceObject.metadata.labels[?'kustomize.toolkit.fluxcd.io/namespace'].orValue('') == 'flux-system' &&
+        namespaceObject.metadata.labels[?'app.kubernetes.io/part-of'].orValue('') == 'offmenu'
+  validations:
+    - expression: variables.isUpdate
+      message: "[sleep-op] the sleep controller may only update a Deployment (server-side apply of replicas); never create, delete or scale"
+      reason: Forbidden
+    - expression: variables.nsOwned && request.name == request.namespace
+      messageExpression: "'[sleep-namespace] ' + request.namespace + '/' + request.name + ' is not an app Deployment in a namespace Flux owns'"
+      reason: Forbidden
+    - expression: >-
+        !variables.isUpdate || (
+          variables.oldAnn[?variables.asleep].orValue('') != '' &&
+          variables.newAnn[?variables.asleep].orValue('') == variables.oldAnn[?variables.asleep].orValue(''))
+      message: "[sleep-marked] only a Deployment marked offmenu.dev/asleep-since, and the mark is not the controller's to change"
+      reason: Forbidden
+    - expression: "!variables.isUpdate || (has(object.spec.replicas) && object.spec.replicas in [0, 1])"
+      message: "[sleep-replicas] replicas 0 or 1 only"
+      reason: Invalid
+    - expression: >-
+        !variables.isUpdate || (
+          object.spec.template == oldObject.spec.template &&
+          object.spec.selector == oldObject.spec.selector &&
+          object.spec.?strategy.orValue({}) == oldObject.spec.?strategy.orValue({}) &&
+          object.spec.?minReadySeconds.orValue(0) == oldObject.spec.?minReadySeconds.orValue(0) &&
+          object.spec.?revisionHistoryLimit.orValue(-1) == oldObject.spec.?revisionHistoryLimit.orValue(-1) &&
+          object.spec.?progressDeadlineSeconds.orValue(-1) == oldObject.spec.?progressDeadlineSeconds.orValue(-1) &&
+          object.spec.?paused.orValue(false) == oldObject.spec.?paused.orValue(false) &&
+          object.metadata.?labels.orValue({}) == oldObject.metadata.?labels.orValue({}) &&
+          object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]) &&
+          object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([]) &&
+          variables.newAnn.all(k, k == variables.woken || (k in variables.oldAnn && variables.oldAnn[k] == variables.newAnn[k])) &&
+          variables.oldAnn.all(k, k == variables.woken || k in variables.newAnn))
+      message: "[sleep-only] the sleep controller changes spec.replicas and the woken-at annotation, nothing else"
+      reason: Invalid
+    - expression: >-
+        !variables.isUpdate || variables.newAnn[?variables.woken].orValue('2000-01-01T00:00:00Z')
+          .matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z$')
+      message: "[sleep-woken] offmenu.dev/woken-at is a UTC time"
+      reason: Invalid
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: offmenu-sleep
+spec:
+  policyName: offmenu-sleep
+  validationActions: [Deny]

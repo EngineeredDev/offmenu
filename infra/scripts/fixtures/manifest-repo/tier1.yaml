@@ -1,0 +1,17 @@
+# Fixture: a valid tier 1 app, owned by the PR author, using a group main already uses.
+name: team-notes
+description: Notes for the team, a tier 1 test app.
+owner: olivia@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+secrets:
+  - API_TOKEN
+egress:
+  hosts:
+    - api.github.com

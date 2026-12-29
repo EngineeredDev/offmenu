@@ -1,0 +1,11 @@
+# Breaks one rule: a name ending in -pr-<digits> is a preview's address.
+name: notes-pr-12
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users

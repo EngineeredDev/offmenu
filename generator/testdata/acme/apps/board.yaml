@@ -1,0 +1,19 @@
+# A container web app with SQLite, open to a group and one person, with the visitor's ID.
+name: board
+description: Acme planning board.
+owner: pat.lee@acme.example
+coOwner: sam.ito@acme.example
+tier: 0
+source:
+  laptop: true
+type: container
+port: 3000
+access:
+  groups:
+    - Engineering
+  users:
+    - kim.ng@acme.example
+identity:
+  id: true
+database: sqlite
+resources: medium

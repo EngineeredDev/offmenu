@@ -1,0 +1,5 @@
+{
+  "users": [
+    {{manifests.githubUsers}}
+  ]
+}

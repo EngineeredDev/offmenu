@@ -1,0 +1,14 @@
+            # The collector's S3 role, its web-identity token and the STS endpoint
+            # (platform/accesslog/collector/collector.ts storeFor).
+            - name: AWS_REGION
+              value: {{s3.region}}
+            - name: AWS_ROLE_ARN
+              value: {{s3.roleArnPrefix}}offmenu-access-log-collector
+            - name: AWS_WEB_IDENTITY_TOKEN_FILE
+              value: /var/run/offmenu/aws/token
+            - name: AWS_ENDPOINT_URL_STS
+              value: {{s3.stsEndpoint}}
+            - name: OFFMENU_STORAGE_URL
+              value: {{storage.endpoint}}
+            - name: OFFMENU_S3_PATH_STYLE
+              value: "{{s3.pathStyle}}"

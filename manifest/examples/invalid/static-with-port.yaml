@@ -1,0 +1,12 @@
+# Breaks one rule: A static app with a port.
+name: static-with-port
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+port: 8080
+access:
+  groups:
+    - offmenu-users

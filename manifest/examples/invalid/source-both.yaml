@@ -1,0 +1,13 @@
+# Breaks one rule: Both githubRepositoryId and laptop.
+name: source-both
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  githubRepositoryId: "812345678"
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

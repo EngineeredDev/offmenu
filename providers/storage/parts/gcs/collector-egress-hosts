@@ -1,0 +1,2 @@
+# serves nothing). It may reach DNS, the API server and public HTTPS (sts.googleapis.com and
+# storage.googleapis.com; NetworkPolicy cannot match DNS names).

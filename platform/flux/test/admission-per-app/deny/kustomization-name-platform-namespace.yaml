@@ -1,0 +1,31 @@
+# op: create
+# as: index
+# needs: none
+# expect: [index-name]
+# why: a folder the platform reserves
+{
+  "apiVersion": "kustomize.toolkit.fluxcd.io/v1",
+  "kind": "Kustomization",
+  "metadata": {
+    "name": "offmenu-app-kube-system",
+    "namespace": "flux-system",
+    "labels": {
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-index",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    }
+  },
+  "spec": {
+    "sourceRef": {
+      "kind": "Bucket",
+      "name": "offmenu-manifests"
+    },
+    "path": "./offmenu/kube-system",
+    "serviceAccountName": "offmenu-applier",
+    "prune": true,
+    "deletionPolicy": "MirrorPrune",
+    "wait": false,
+    "interval": "1m0s",
+    "retryInterval": "1m0s",
+    "timeout": "2m0s"
+  }
+}

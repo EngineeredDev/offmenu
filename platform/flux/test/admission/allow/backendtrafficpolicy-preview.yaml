@@ -1,0 +1,63 @@
+# op: apply
+# needs: notes-pv1
+# expect: allow
+# why: the waking page on the preview's own route
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "BackendTrafficPolicy",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes-pv1",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "notes-pv1",
+    "namespace": "notes-pv1"
+  },
+  "spec": {
+    "responseOverride": [
+      {
+        "match": {
+          "statusCodes": [
+            {
+              "type": "Value",
+              "value": 503
+            }
+          ]
+        },
+        "response": {
+          "body": {
+            "inline": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"5\"><title>Waking up</title></head><body style=\"font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem\"><h1>Waking up</h1><p>This app was asleep because nobody used it for a while. Your visit is waking it; its data is kept.</p><p>This page reloads every 5 seconds and shows the app as soon as it is ready, usually in under a minute.</p></body></html>",
+            "type": "Inline"
+          },
+          "contentType": "text/html; charset=utf-8",
+          "header": {
+            "set": [
+              {
+                "name": "Retry-After",
+                "value": "5"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          },
+          "statusCode": 503
+        },
+        "source": "Local"
+      }
+    ],
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "notes-pv1"
+      }
+    ]
+  }
+}

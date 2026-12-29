@@ -1,0 +1,11 @@
+# Breaks one rule: a tier 1 app is a container app.
+name: tier-1-static
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 1
+source:
+  laptop: true
+type: static
+access:
+  groups:
+    - offmenu-users

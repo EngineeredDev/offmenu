@@ -1,0 +1,32 @@
+# op: create
+# needs: none
+# expect: allow
+# why: operator mode: a group on app-hello
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/app": "hello",
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "hello",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "app-hello-group-offmenu-admission-test",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-admission-test",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "app-hello",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+name: lapsed
+description: Acceptance fixture, a worker deployed 200 days before the report time, never renewed.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker

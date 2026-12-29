@@ -1,0 +1,36 @@
+{
+  "format_version": "1.2",
+  "variables": { "project": { "value": "not-a-google-project" } },
+  "configuration": {
+    "provider_config": {
+      "google": { "name": "google", "expressions": { "project": { "references": ["var.project"] } } }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_storage_bucket.state",
+      "mode": "managed",
+      "type": "google_storage_bucket",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "name": "offmenu-tfstate-not-a-google-project",
+          "project": "not-a-google-project",
+          "location": "US-CENTRAL1",
+          "uniform_bucket_level_access": true,
+          "public_access_prevention": "enforced",
+          "force_destroy": false,
+          "versioning": [{ "enabled": true }],
+          "labels": { "deployment": "offmenu", "keep": "true", "owner": "platform-owner" },
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner",
+            "goog-terraform-provisioned": "true"
+          }
+        },
+        "after_unknown": { "terraform_labels": {} }
+      }
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# Fixture: invalid: the owner is not a Twingate address and the tier is 2 (1 is valid).
+name: team-notes
+description: Notes for the team, a tier 0 test app.
+owner: someone@example.net
+tier: 2
+source:
+  githubRepositoryId: "900000000004"
+type: static
+access:
+  groups:
+    - offmenu-users

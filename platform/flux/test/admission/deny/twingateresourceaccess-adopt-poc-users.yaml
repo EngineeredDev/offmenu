@@ -1,0 +1,27 @@
+# op: apply
+# needs: none
+# expect: [twingate-access]
+# why: a grant by principalId under the old hand-made name (deleted in): never what the generator writes
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "offmenu-wildcard-users",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalId": "R3JvdXA6MTIz",
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

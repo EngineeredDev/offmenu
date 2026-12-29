@@ -1,0 +1,4 @@
+              - serviceAccountToken:
+                  path: gcp/token
+                  audience: {{sqlite.workloadPool}}
+                  expirationSeconds: 3600

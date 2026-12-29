@@ -1,0 +1,61 @@
+# Helm values for oci://ghcr.io/twingate/helmcharts/twingate-operator, version 3.0.2.
+# The Gateway subchart is off: the Gateway is its own release (values-gateway.yaml).
+
+image:
+  repository: twingate/kubernetes-operator
+  # Docker Hub, public. Digest of the 3.0.2 index as published 2026-10-21.
+  tag: "3.0.2@sha256:a475682f1dbf13f44153939c51f7cc079c4bda45b7f16e554ddd52c99b6103f0"
+
+twingateOperator:
+  network: {{twingate.network}}
+  host: {{twingate.tenantHost}}
+  # The operator exits at start-up if it does not exist.
+  remoteNetworkName: {{twingate.remoteNetwork}}
+  existingAPIKeySecret:
+    name: twingate-api-token
+    key: token
+  # Only these namespaces are watched, so the operator does not stream every Secret in the
+  # cluster (it watches Secrets for CA changes). An app whose Resource the operator makes needs its namespace here.
+  # This narrows what it watches, not its RBAC, which stays cluster-wide.
+  namespaces:
+    - twingate
+    - twingate-connector
+    - {{twingate.namespace}}
+  logFormat: json
+  defaultResourceTags:
+    deployment: offmenu
+    managed-by: twingate-operator
+
+# The Gateway is installed as its own release in {{twingate.namespace}} (values-gateway.yaml), and its
+# TwingateCertificateAuthority and TwingateGateway are declared in gateway.yaml.
+gateway:
+  enabled: false
+
+# The operator's memory grows over weeks of running, so the request leaves room.
+resources:
+  requests:
+    cpu: 50m
+    memory: 384Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Chart default already sets RuntimeDefault seccomp, non-root uid 1000, read-only root, no
+# privilege escalation and drops ALL capabilities. Kept explicit so a chart change shows in review.
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  runAsUser: 1000
+
+podLabels:
+  app.kubernetes.io/part-of: offmenu
+
+rbac:
+  createAggregateClusterRoles: false

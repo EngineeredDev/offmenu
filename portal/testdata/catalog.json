@@ -1,0 +1,233 @@
+{
+  "format": 1,
+  "recipes": [
+    {
+      "name": "atlas",
+      "title": "Atlas",
+      "summary": "Atlas, a made-up review tool, web and worker in one pod.",
+      "version": 1,
+      "tier": 1,
+      "kind": "web",
+      "license": "MIT",
+      "homepage": "https://atlas.example.com/",
+      "source": "https://github.com/example/atlas",
+      "image": {
+        "repository": "ghcr.io/example/atlas",
+        "tag": "v1.0.0",
+        "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "platforms": [
+          "linux/amd64"
+        ]
+      },
+      "signIn": {
+        "mode": "header",
+        "headers": [
+          "X-User",
+          "X-User-Id",
+          "X-User-Groups"
+        ],
+        "localLogin": "none"
+      },
+      "needs": {
+        "database": "none",
+        "services": {
+          "postgres": 18,
+          "redis": 7,
+          "rabbitmq": 4
+        },
+        "bucket": true,
+        "identity": {
+          "id": true,
+          "groups": true
+        },
+        "egressHosts": [
+          "{{bucket}}.storage.googleapis.com",
+          "api.github.com"
+        ],
+        "secrets": [
+          {
+            "name": "ENCRYPTION_KEY",
+            "from": "generate",
+            "if": null,
+            "description": "Encrypts Atlas's stored tokens; a new database has nothing to decrypt."
+          },
+          {
+            "name": "SERVER_SESSION_SECRET",
+            "from": "generate",
+            "if": null,
+            "description": "Signs Atlas's session cookies."
+          },
+          {
+            "name": "AWS_ACCESS_KEY_ID",
+            "from": "person",
+            "if": null,
+            "description": "The access ID of an HMAC key of the app's bucket service account (README, After install)."
+          },
+          {
+            "name": "AWS_SECRET_ACCESS_KEY",
+            "from": "person",
+            "if": null,
+            "description": "The secret of that HMAC key."
+          },
+          {
+            "name": "GITHUB_APP_PRIVATE_KEY",
+            "from": "person",
+            "if": "githubAppId",
+            "description": "The GitHub app's private key, a PEM."
+          },
+          {
+            "name": "GITHUB_WEBHOOK_SECRET",
+            "from": "person",
+            "if": "githubAppId",
+            "description": "The GitHub app's webhook secret."
+          }
+        ]
+      },
+      "cloudOnly": true,
+      "access": {
+        "requireGroup": true
+      },
+      "parameters": {
+        "tenantHost": {
+          "description": "The Twingate tenant's host name, which header mode names in its settings.",
+          "type": "host",
+          "required": true
+        },
+        "bootstrapServerUrl": {
+          "description": "The address the bootstrap checks SERVER_URL against, for its own process only.",
+          "type": "url",
+          "required": true
+        },
+        "enrollmentTeamAccountId": {
+          "description": "The team account a first visit joins; the bootstrap prints it.",
+          "type": "integer",
+          "default": "3"
+        },
+        "enrollmentReviewerProjectIds": {
+          "description": "The projects a first visit reviews, comma-separated; the bootstrap prints them.",
+          "type": "string",
+          "pattern": "^[0-9]{1,9}(,[0-9]{1,9}){0,9}$",
+          "default": "1"
+        },
+        "githubAppId": {
+          "description": "The GitHub app's ID, for pull request comments and statuses (optional).",
+          "type": "integer"
+        },
+        "githubAppSlug": {
+          "description": "The GitHub app's slug, for its page link (with githubAppId).",
+          "type": "string",
+          "pattern": "^[a-z0-9]{1,39}(-[a-z0-9]{1,39}){0,19}$"
+        }
+      },
+      "afterInstall": true,
+      "template": "# The Atlas recipe's template: generator/testdata/atlas.yaml with the installer's fields left out and the\n# installation's values as tokens. recipes/recipes.test.ts fills it and checks that the result is that file.\n#\n# One pod: web (this container), the worker process, a release step (migrate the database, then create\n# the first team and project), Postgres, Redis and RabbitMQ beside them. Atlas trusts the X-User-Id, X-User\n# and X-User-Groups that Envoy sets from the verified token, and enrolls a group member on the first visit.\ntier: 1\ntype: container\nport: 4001\ncommand:\n  - ./bin/start.sh\n  - web\nprocesses:\n  worker:\n    command:\n      - ./bin/start.sh\n      - worker\n    resources: medium\n# Every pod start: run the migrations, then the idempotent bootstrap, which checks SERVER_URL against its\n# own address, so it gets that value for its own process only.\nrelease:\n  command:\n    - /bin/sh\n    - '-c'\n    - './bin/migrate.sh && SERVER_URL={{param.bootstrapServerUrl}} node bin/bootstrap.js bootstrap --email {{owner}} --name \"Atlas owner\"'\nenv:\n  NODE_ENV: production\n  LOG_LEVEL: info\n  PORT: '4001'\n  APP_DATABASE_URL: postgresql://app@127.0.0.1:5432/app\n  PG_POOL_MAX: '5'\n  AMQP_QUEUE_PREFIX: atlas\n  SERVER_URL: '{{origin}}'\n  WILDCARD_DOMAINS: '{{host}}'\n  SESSION_DOMAIN: ''\n  ASSETS_BASE_URL: ''\n  EMAIL_ENABLED: 'false'\n  FILES_BUCKET: '{{bucket}}'\n  AWS_ENDPOINT_URL_S3: https://storage.googleapis.com\n  S3_REGION: auto\n  S3_FORCE_PATH_STYLE: 'false'\n  AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED\n  AWS_EC2_METADATA_DISABLED: 'true'\n  # Sign-in by header. Safe only because Envoy verifies every request's token, removes any client-sent X-User,\n  # X-User-Id and X-User-Groups before routing, and is the only thing that can reach the pod.\n  HEADER_SIGN_IN_ENABLED: 'true'\n  HEADER_SIGN_IN_SOURCE: headers\n  HEADER_SIGN_IN_TENANT_HOST: '{{param.tenantHost}}'\n  HEADER_SIGN_IN_GROUP: '{{group}}'\n  # A first visit by a member creates their account, in this team and with these projects.\n  HEADER_SIGN_IN_ENROLLMENT_ENABLED: 'true'\n  HEADER_SIGN_IN_ENROLLMENT_TEAM_ID: '{{param.enrollmentTeamAccountId}}'\n  HEADER_SIGN_IN_ENROLLMENT_PROJECT_IDS: '{{param.enrollmentReviewerProjectIds}}'\n#@if param.githubAppId\n  GITHUB_APP_ID: '{{param.githubAppId}}'\n  GITHUB_APP_URL: 'https://github.com/apps/{{param.githubAppSlug}}'\n#@end\n  # A preload, as a data: URL (URL-decode it to read it): Node's NODE_USE_ENV_PROXY covers fetch and\n  # the default agents only; the AWS SDK makes its own agent, which would connect directly and be\n  # refused. Every new http/https Agent gets proxyEnv: process.env, so those go through HTTPS_PROXY too.\n  NODE_OPTIONS: '--import=data:text/javascript,import%20http%20from%20%22node%3Ahttp%22%3Bimport%20https%20from%20%22node%3Ahttps%22%3Bimport%7BsyncBuiltinESMExports%7Dfrom%22node%3Amodule%22%3Bfor(const%20m%20of%5Bhttp%2Chttps%5D)%7Bconst%20A%3Dm.Agent%3Bm.Agent%3Dclass%20extends%20A%7Bconstructor(o%3D%7B%7D)%7Bsuper(%7BproxyEnv%3Aprocess.env%2C...o%7D)%7D%7D%7DsyncBuiltinESMExports()%3B'\n# groups: true needs a code owner (the gate holds it; tier 1 does anyway).\nidentity:\n  id: true\n  groups: true\nresources: medium\nservices:\n  postgres: 18\n  redis: 7\n  rabbitmq: 4\negress:\n  hosts:\n    - '{{bucket}}.storage.googleapis.com'\n#@if param.githubAppId\n    - api.github.com\n#@end\nsecrets:\n  - ENCRYPTION_KEY\n  - SERVER_SESSION_SECRET\n  - AWS_ACCESS_KEY_ID\n  - AWS_SECRET_ACCESS_KEY\n#@if param.githubAppId\n  - GITHUB_APP_PRIVATE_KEY\n  - GITHUB_WEBHOOK_SECRET\n#@end\nsecretsEnv: true\nbucket: true\n"
+    },
+    {
+      "name": "headers",
+      "title": "Request headers",
+      "summary": "Shows every request header the app receives, the identity headers among them.",
+      "version": 1,
+      "tier": 0,
+      "kind": "web",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/traefik/whoami",
+      "source": "https://github.com/traefik/whoami",
+      "image": {
+        "repository": "docker.io/traefik/whoami",
+        "tag": "v1.12.0",
+        "digest": "sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "signIn": {
+        "mode": "none",
+        "headers": [],
+        "localLogin": null
+      },
+      "needs": {
+        "database": "none",
+        "services": {},
+        "bucket": false,
+        "identity": {
+          "id": false,
+          "groups": false
+        },
+        "egressHosts": [],
+        "secrets": []
+      },
+      "cloudOnly": false,
+      "access": {},
+      "parameters": {},
+      "afterInstall": false,
+      "template": "# headers: traefik/whoami answers every request with the request it received, its headers included.\n# It keeps nothing and holds no secret: tier 0, no data. It listens on 8080, as any non-root user.\ntier: 0\ntype: container\nport: 8080\nenv:\n  WHOAMI_PORT_NUMBER: '8080'\nresources: small\n"
+    },
+    {
+      "name": "pinger",
+      "title": "Pinger",
+      "summary": "Answers on a port with a greeting you choose.",
+      "version": 1,
+      "tier": 0,
+      "kind": "web",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/traefik/whoami",
+      "source": "https://github.com/traefik/whoami",
+      "image": {
+        "repository": "docker.io/traefik/whoami",
+        "tag": "v1.12.0",
+        "digest": "sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44",
+        "platforms": [
+          "linux/amd64",
+          "linux/arm64"
+        ]
+      },
+      "signIn": {
+        "mode": "none",
+        "headers": [],
+        "localLogin": null
+      },
+      "needs": {
+        "database": "none",
+        "services": {},
+        "bucket": false,
+        "identity": {
+          "id": false,
+          "groups": false
+        },
+        "egressHosts": [],
+        "secrets": []
+      },
+      "cloudOnly": false,
+      "access": {},
+      "parameters": {
+        "greeting": {
+          "description": "The name the app answers with.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9 ]{1,40}$",
+          "default": "Hello"
+        },
+        "mode": {
+          "description": "How chatty the log is.",
+          "type": "enum",
+          "values": [
+            "quiet",
+            "loud"
+          ],
+          "default": "quiet"
+        },
+        "workers": {
+          "description": "How many workers answer.",
+          "type": "integer",
+          "default": "2"
+        },
+        "contact": {
+          "description": "Who to ask about it.",
+          "type": "email"
+        }
+      },
+      "afterInstall": false,
+      "template": "# pinger: whoami with a greeting.\ntier: 0\ntype: container\nport: 8080\nenv:\n  WHOAMI_PORT_NUMBER: '8080'\n  WHOAMI_NAME: '{{param.greeting}}'\n  MODE: '{{param.mode}}'\n  WORKERS: '{{param.workers}}'\n#@if param.contact\n  CONTACT: '{{param.contact}}'\n#@end\nresources: small\n"
+    }
+  ]
+}

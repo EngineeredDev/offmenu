@@ -1,0 +1,18 @@
+# The DNS forwarder for app namespaces. Applied by hand, like
+# the rest of platform/; Flux does not own it.
+#
+# No `app.kubernetes.io/part-of: offmenu` label, as for offmenu-access-log: the Gateway accepts
+# HTTPRoutes from namespaces with that label and Envoy's egress policy opens them. The name starts
+# with `offmenu`, which the manifest schema reserves, so no app can ever be called this.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: offmenu-dns
+  labels:
+    app.kubernetes.io/name: offmenu-dns
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

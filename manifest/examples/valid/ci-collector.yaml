@@ -1,0 +1,11 @@
+# A worker: no route, no port, no access block. It writes into team-dashboard through its API.
+name: ci-collector
+description: Polls CI results every hour and posts them to team-dashboard.
+owner: jane.doe@example.org
+tier: 0
+source:
+  githubRepositoryId: "812345679"
+type: container
+kind: worker
+uses:
+  - team-dashboard

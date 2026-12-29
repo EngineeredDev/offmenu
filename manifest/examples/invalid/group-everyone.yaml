@@ -1,0 +1,12 @@
+# Breaks one rule: The Everyone group instead of everyone: true.
+name: group-everyone
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - Everyone

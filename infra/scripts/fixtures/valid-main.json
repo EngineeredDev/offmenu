@@ -1,0 +1,177 @@
+{
+  "format_version": "1.2",
+  "variables": { "project": { "value": "not-a-google-project" } },
+  "configuration": {
+    "provider_config": {
+      "google": { "name": "google", "expressions": { "project": { "references": ["var.project"] } } }
+    }
+  },
+  "resource_changes": [
+    {
+      "address": "google_compute_network.vpc",
+      "mode": "managed",
+      "type": "google_compute_network",
+      "change": {
+        "actions": ["create"],
+        "after": { "name": "offmenu-vpc", "project": "not-a-google-project", "auto_create_subnetworks": false },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_compute_subnetwork.nodes",
+      "mode": "managed",
+      "type": "google_compute_subnetwork",
+      "change": {
+        "actions": ["create"],
+        "after": { "name": "offmenu-subnet", "project": "not-a-google-project", "private_ip_google_access": true },
+        "after_unknown": { "network": true }
+      }
+    },
+    {
+      "address": "google_compute_router.router",
+      "mode": "managed",
+      "type": "google_compute_router",
+      "change": {
+        "actions": ["create"],
+        "after": { "name": "offmenu-router", "project": "not-a-google-project" },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_compute_router_nat.nat",
+      "mode": "managed",
+      "type": "google_compute_router_nat",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "name": "offmenu-nat",
+          "project": "not-a-google-project",
+          "router": "offmenu-router",
+          "nat_ip_allocate_option": "AUTO_ONLY",
+          "nat_ips": null
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_service_account.nodes",
+      "mode": "managed",
+      "type": "google_service_account",
+      "change": {
+        "actions": ["create"],
+        "after": { "account_id": "offmenu-nodes", "project": "not-a-google-project" },
+        "after_unknown": { "email": true }
+      }
+    },
+    {
+      "address": "google_project_iam_member.nodes_default",
+      "mode": "managed",
+      "type": "google_project_iam_member",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "project": "not-a-google-project",
+          "role": "roles/container.defaultNodeServiceAccount",
+          "member": "serviceAccount:offmenu-nodes@not-a-google-project.iam.gserviceaccount.com",
+          "condition": []
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository.images",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "repository_id": "offmenu",
+          "project": "not-a-google-project",
+          "format": "DOCKER",
+          "labels": { "deployment": "offmenu", "keep": "true", "owner": "platform-owner" },
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner",
+            "goog-terraform-provisioned": "true"
+          }
+        },
+        "after_unknown": { "terraform_labels": {}, "name": true }
+      }
+    },
+    {
+      "address": "google_artifact_registry_repository_iam_member.nodes_reader",
+      "mode": "managed",
+      "type": "google_artifact_registry_repository_iam_member",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "project": "not-a-google-project",
+          "location": "us-central1",
+          "repository": "offmenu",
+          "role": "roles/artifactregistry.reader",
+          "member": "serviceAccount:offmenu-nodes@not-a-google-project.iam.gserviceaccount.com"
+        },
+        "after_unknown": {}
+      }
+    },
+    {
+      "address": "google_container_cluster.offmenu",
+      "mode": "managed",
+      "type": "google_container_cluster",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "name": "offmenu",
+          "location": "us-central1-a",
+          "enable_autopilot": null,
+          "datapath_provider": "ADVANCED_DATAPATH",
+          "private_cluster_config": [{ "enable_private_nodes": true, "enable_private_endpoint": true }],
+          "control_plane_endpoints_config": [
+            {
+              "dns_endpoint_config": [{ "allow_external_traffic": true }],
+              "ip_endpoints_config": [{ "enabled": true }]
+            }
+          ],
+          "master_authorized_networks_config": [
+            { "cidr_blocks": [], "gcp_public_cidrs_access_enabled": false }
+          ],
+          "workload_identity_config": [{ "workload_pool": "not-a-google-project.svc.id.goog" }],
+          "node_config": null,
+          "node_pool": null,
+          "resource_labels": { "deployment": "offmenu", "keep": "true", "owner": "platform-owner" },
+          "terraform_labels": {
+            "deployment": "offmenu",
+            "keep": "true",
+            "owner": "platform-owner",
+            "goog-terraform-provisioned": "true"
+          }
+        },
+        "after_unknown": { "project": true, "terraform_labels": {} }
+      }
+    },
+    {
+      "address": "google_container_node_pool.primary",
+      "mode": "managed",
+      "type": "google_container_node_pool",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "name": "offmenu-pool",
+          "project": "not-a-google-project",
+          "node_count": 1,
+          "autoscaling": [],
+          "network_config": [{ "enable_private_nodes": true }],
+          "node_config": [
+            {
+              "machine_type": "e2-standard-4",
+              "service_account": "offmenu-nodes@not-a-google-project.iam.gserviceaccount.com",
+              "resource_labels": { "deployment": "offmenu", "keep": "true", "owner": "platform-owner" }
+            }
+          ]
+        },
+        "after_unknown": {}
+      }
+    }
+  ]
+}

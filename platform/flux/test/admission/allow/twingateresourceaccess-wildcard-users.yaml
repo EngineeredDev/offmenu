@@ -1,0 +1,30 @@
+# op: create
+# needs: none
+# expect: allow
+# why: the platform group on the wildcard resource, generated from the manifests
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "wildcard-group-offmenu-users-00000000",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-users",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+    - expression: >-
+        request.operation == 'CREATE' || variables.oldOwned ||
+        (variables.kind == 'ServiceAccount' && request.operation == 'UPDATE' &&
+         object.metadata.name == 'default' && variables.nsOwned)
+      messageExpression: >-
+        '[owned] the Flux applier may only change or delete objects its Kustomization created (labels kustomize.toolkit.fluxcd.io/name=' +
+        variables.owner + ' or offmenu-apps, /namespace=flux-system); ' +
+        variables.kind + ' ' + (request.namespace == '' ? '' : request.namespace + '/') + request.name + ' is not one'
+      reason: Forbidden
+    - expression: variables.deleting || variables.newOwned
+      messageExpression: >-
+        '[owned] objects the Flux applier writes must carry kustomize.toolkit.fluxcd.io/name=' + variables.owner +
+        ' (or offmenu-apps) and /namespace=flux-system; ' +
+        variables.kind + ' ' + (request.namespace == '' ? '' : request.namespace + '/') + request.name + ' carries ' +
+        variables.labels[?'kustomize.toolkit.fluxcd.io/name'].orValue('none')
+      reason: Forbidden

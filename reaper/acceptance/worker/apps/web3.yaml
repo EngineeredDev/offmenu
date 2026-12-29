@@ -1,0 +1,9 @@
+name: web3
+description: Acceptance fixture, a web app visited yesterday.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

@@ -1,0 +1,20 @@
+{{layout:sync-comment}}#
+# Field reference: source-controller v1.10.1 docs/spec/v1/buckets.md, kustomize-controller
+# v1.10.1 docs/spec/v1/kustomizations.md (Flux v2.10.0).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: Bucket
+metadata:
+  name: offmenu-manifests
+  namespace: flux-system
+spec:
+{{provider:storage:flux-bucket}}
+  bucketName: {{manifests.bucket}}
+  # Server-side filter; object keys keep the prefix, so the artifact holds offmenu/<app>/...
+  prefix: offmenu/
+  # Polling period. The acceptance limit is 5 minutes from publish to objects; this leaves about
+  # 4 for the apply.
+  interval: 1m0s
+  # For listing and fetching all objects, per reconcile.
+  timeout: 60s
+---
+{{layout:sync-kustomization}}{{provider:identity:flux-sync-comment}}

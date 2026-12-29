@@ -1,0 +1,30 @@
+# op: create
+# needs: none
+# expect: forbidden
+# why: RBAC: Twingate kinds only in twingate-gateway
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResourceAccess",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/group": "offmenu-admission-test"
+    },
+    "labels": {
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "wildcard-group-offmenu-admission-test-00000000",
+    "namespace": "twingate"
+  },
+  "spec": {
+    "principalExternalRef": {
+      "name": "offmenu-admission-test",
+      "type": "group"
+    },
+    "resourceRef": {
+      "name": "offmenu-wildcard",
+      "namespace": "twingate-gateway"
+    }
+  }
+}

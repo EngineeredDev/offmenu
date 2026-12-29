@@ -1,0 +1,2 @@
+#   [owned]       it may change or delete only objects it created itself, which Flux labels
+#                 kustomize.toolkit.fluxcd.io/name=offmenu-apps and /namespace=flux-system. This

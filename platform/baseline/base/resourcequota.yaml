@@ -1,0 +1,23 @@
+# Sized for a small app on one e2-standard-4 node (about 3.9 vCPU and 13 GiB allocatable)
+# shared with kube-system, the Twingate operator, Connector and Gateway, and Envoy.
+# Requests are what the scheduler reserves; limits may overcommit the node.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: baseline
+spec:
+  hard:
+    requests.cpu: "1"
+    requests.memory: 1Gi
+    requests.ephemeral-storage: 2Gi
+    limits.cpu: "2"
+    limits.memory: 2Gi
+    limits.ephemeral-storage: 4Gi
+    pods: "10"
+    persistentvolumeclaims: "2"
+    requests.storage: 10Gi
+    services: "5"
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+    configmaps: "20"
+    secrets: "20"

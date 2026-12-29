@@ -1,0 +1,10 @@
+# The build context is the repository root (docker build -f platform/accesslog/collector/Dockerfile .). Only the
+# collector and the files it imports go into the image (Dockerfile COPY); image.test.ts checks the list.
+*
+!platform/accesslog/collector/collector.ts
+!providers/storage/gcs.ts
+!providers/storage/types.ts
+!providers/storage/s3.ts
+!providers/storage/sigv4.ts
+!providers/storage/probe.ts
+!providers/storage/sts.ts

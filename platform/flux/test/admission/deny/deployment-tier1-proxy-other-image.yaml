@@ -1,0 +1,154 @@
+# op: apply
+# needs: tier1-test
+# expect: [image]
+# why: The egress proxy on another image
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "tier1-test",
+      "app.kubernetes.io/part-of": "offmenu",
+      "kustomize.toolkit.fluxcd.io/name": "offmenu-apps",
+      "kustomize.toolkit.fluxcd.io/namespace": "flux-system"
+    },
+    "name": "offmenu-egress-proxy",
+    "namespace": "tier1-test"
+  },
+  "spec": {
+    "replicas": 1,
+    "revisionHistoryLimit": 3,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "offmenu-egress-proxy"
+      }
+    },
+    "strategy": {
+      "rollingUpdate": {
+        "maxSurge": 1,
+        "maxUnavailable": 0
+      },
+      "type": "RollingUpdate"
+    },
+    "template": {
+      "metadata": {
+        "annotations": {
+          "offmenu.dev/egress-proxy-config": "{\"bootstrap_extensions\":[{\"name\":\"envoy.bootstrap.internal_listener\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.bootstrap.internal_listener.v3.InternalListener\"}}],\"node\":{\"cluster\":\"tier1-test\",\"id\":\"offmenu-egress-proxy\"},\"static_resources\":{\"clusters\":[{\"connect_timeout\":\"5s\",\"load_assignment\":{\"cluster_name\":\"tls-0\",\"endpoints\":[{\"lb_endpoints\":[{\"endpoint\":{\"address\":{\"envoy_internal_address\":{\"server_listener_name\":\"tls-0\"}}}}]}]},\"name\":\"tls-0\"},{\"connect_timeout\":\"10s\",\"dns_lookup_family\":\"V4_ONLY\",\"load_assignment\":{\"cluster_name\":\"out-0\",\"endpoints\":[{\"lb_endpoints\":[{\"endpoint\":{\"address\":{\"socket_address\":{\"address\":\"example.com\",\"port_value\":443}}}}]}]},\"name\":\"out-0\",\"type\":\"LOGICAL_DNS\"},{\"connect_timeout\":\"10s\",\"dns_lookup_family\":\"V4_ONLY\",\"load_assignment\":{\"cluster_name\":\"sts\",\"endpoints\":[{\"lb_endpoints\":[{\"endpoint\":{\"address\":{\"socket_address\":{\"address\":\"sts.googleapis.com\",\"port_value\":443}}}}]}]},\"name\":\"sts\",\"transport_socket\":{\"name\":\"envoy.transport_sockets.tls\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext\",\"common_tls_context\":{\"validation_context\":{\"match_typed_subject_alt_names\":[{\"matcher\":{\"exact\":\"sts.googleapis.com\"},\"san_type\":\"DNS\"}],\"trusted_ca\":{\"filename\":\"/etc/ssl/certs/ca-certificates.crt\"}}},\"sni\":\"sts.googleapis.com\"}},\"type\":\"LOGICAL_DNS\"},{\"connect_timeout\":\"10s\",\"dns_lookup_family\":\"V4_ONLY\",\"load_assignment\":{\"cluster_name\":\"secretmanager\",\"endpoints\":[{\"lb_endpoints\":[{\"endpoint\":{\"address\":{\"socket_address\":{\"address\":\"secretmanager.googleapis.com\",\"port_value\":443}}}}]}]},\"name\":\"secretmanager\",\"transport_socket\":{\"name\":\"envoy.transport_sockets.tls\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext\",\"common_tls_context\":{\"validation_context\":{\"match_typed_subject_alt_names\":[{\"matcher\":{\"exact\":\"secretmanager.googleapis.com\"},\"san_type\":\"DNS\"}],\"trusted_ca\":{\"filename\":\"/etc/ssl/certs/ca-certificates.crt\"}}},\"sni\":\"secretmanager.googleapis.com\"}},\"type\":\"LOGICAL_DNS\"}],\"listeners\":[{\"address\":{\"socket_address\":{\"address\":\"0.0.0.0\",\"port_value\":3128}},\"filter_chains\":[{\"filters\":[{\"name\":\"envoy.filters.network.http_connection_manager\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager\",\"access_log\":[{\"name\":\"envoy.access_loggers.stdout\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog\",\"log_format\":{\"json_format\":{\"app\":\"tier1-test\",\"authority\":\"%REQ(:AUTHORITY)%\",\"bytes_received\":\"%BYTES_RECEIVED%\",\"bytes_sent\":\"%BYTES_SENT%\",\"client\":\"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\",\"decision\":\"%ROUTE_NAME%\",\"duration_ms\":\"%DURATION%\",\"listener\":\"connect\",\"log_type\":\"offmenu-egress\",\"method\":\"%REQ(:METHOD)%\",\"response_flags\":\"%RESPONSE_FLAGS%\",\"start_time\":\"%START_TIME%\",\"status\":\"%RESPONSE_CODE%\",\"upstream_host\":\"%UPSTREAM_HOST%\"}}}}],\"codec_type\":\"HTTP1\",\"http_filters\":[{\"name\":\"envoy.filters.http.router\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.http.router.v3.Router\"}}],\"route_config\":{\"name\":\"allowlist\",\"virtual_hosts\":[{\"domains\":[\"example.com:443\"],\"name\":\"allow-0\",\"routes\":[{\"match\":{\"connect_matcher\":{}},\"name\":\"allow\",\"route\":{\"cluster\":\"tls-0\",\"upgrade_configs\":[{\"connect_config\":{},\"upgrade_type\":\"CONNECT\"}]}},{\"direct_response\":{\"status\":403},\"match\":{\"prefix\":\"/\"},\"name\":\"refuse-not-connect\"}]},{\"domains\":[\"*\"],\"name\":\"refuse\",\"routes\":[{\"direct_response\":{\"status\":403},\"match\":{\"connect_matcher\":{}},\"name\":\"refuse-host\"},{\"direct_response\":{\"status\":403},\"match\":{\"prefix\":\"/\"},\"name\":\"refuse-not-connect\"}]}]},\"stat_prefix\":\"connect\",\"upgrade_configs\":[{\"upgrade_type\":\"CONNECT\"}]}}]}],\"name\":\"connect\"},{\"address\":{\"socket_address\":{\"address\":\"0.0.0.0\",\"port_value\":3129}},\"filter_chains\":[{\"filters\":[{\"name\":\"envoy.filters.network.http_connection_manager\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager\",\"access_log\":[{\"name\":\"envoy.access_loggers.stdout\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog\",\"log_format\":{\"json_format\":{\"app\":\"tier1-test\",\"authority\":\"%REQ(:AUTHORITY)%\",\"bytes_received\":\"%BYTES_RECEIVED%\",\"bytes_sent\":\"%BYTES_SENT%\",\"client\":\"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\",\"decision\":\"%ROUTE_NAME%\",\"duration_ms\":\"%DURATION%\",\"listener\":\"google\",\"log_type\":\"offmenu-egress\",\"method\":\"%REQ(:METHOD)%\",\"path\":\"%REQ(:PATH)%\",\"response_flags\":\"%RESPONSE_FLAGS%\",\"start_time\":\"%START_TIME%\",\"status\":\"%RESPONSE_CODE%\",\"upstream_host\":\"%UPSTREAM_HOST%\"}}}}],\"codec_type\":\"HTTP1\",\"http_filters\":[{\"name\":\"envoy.filters.http.router\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.http.router.v3.Router\"}}],\"route_config\":{\"name\":\"google\",\"virtual_hosts\":[{\"domains\":[\"*\"],\"name\":\"google\",\"routes\":[{\"match\":{\"headers\":[{\"name\":\":method\",\"string_match\":{\"exact\":\"POST\"}}],\"path\":\"/sts/v1/token\"},\"name\":\"allow-sts\",\"route\":{\"cluster\":\"sts\",\"host_rewrite_literal\":\"sts.googleapis.com\",\"prefix_rewrite\":\"/v1/token\",\"timeout\":\"20s\"}},{\"match\":{\"headers\":[{\"name\":\":method\",\"string_match\":{\"exact\":\"GET\"}}],\"path\":\"/secretmanager/v1/projects/not-a-google-project/secrets/offmenu-tier1-test-TEST_TOKEN/versions/latest:access\"},\"name\":\"allow-secret\",\"route\":{\"cluster\":\"secretmanager\",\"host_rewrite_literal\":\"secretmanager.googleapis.com\",\"prefix_rewrite\":\"/v1/projects/not-a-google-project/secrets/offmenu-tier1-test-TEST_TOKEN/versions/latest:access\",\"timeout\":\"20s\"}},{\"direct_response\":{\"status\":403},\"match\":{\"prefix\":\"/\"},\"name\":\"refuse-google\"}]}]},\"stat_prefix\":\"google\"}}]}],\"name\":\"google\"},{\"access_log\":[{\"filter\":{\"response_flag_filter\":{\"flags\":[\"NR\"]}},\"name\":\"envoy.access_loggers.stdout\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog\",\"log_format\":{\"json_format\":{\"app\":\"tier1-test\",\"authority\":\"example.com:443\",\"bytes_received\":\"%BYTES_RECEIVED%\",\"bytes_sent\":\"%BYTES_SENT%\",\"client\":\"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\",\"decision\":\"refuse-sni\",\"duration_ms\":\"%DURATION%\",\"listener\":\"tls\",\"log_type\":\"offmenu-egress\",\"response_flags\":\"%RESPONSE_FLAGS%\",\"sni\":\"%REQUESTED_SERVER_NAME%\",\"start_time\":\"%START_TIME%\",\"upstream_host\":\"%UPSTREAM_HOST%\"}}}}],\"filter_chains\":[{\"filter_chain_match\":{\"server_names\":[\"example.com\"]},\"filters\":[{\"name\":\"envoy.filters.network.tcp_proxy\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy\",\"access_log\":[{\"name\":\"envoy.access_loggers.stdout\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog\",\"log_format\":{\"json_format\":{\"app\":\"tier1-test\",\"authority\":\"example.com:443\",\"bytes_received\":\"%BYTES_RECEIVED%\",\"bytes_sent\":\"%BYTES_SENT%\",\"client\":\"%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%\",\"decision\":\"allow\",\"duration_ms\":\"%DURATION%\",\"listener\":\"tls\",\"log_type\":\"offmenu-egress\",\"response_flags\":\"%RESPONSE_FLAGS%\",\"sni\":\"%REQUESTED_SERVER_NAME%\",\"start_time\":\"%START_TIME%\",\"upstream_host\":\"%UPSTREAM_HOST%\"}}}}],\"cluster\":\"out-0\",\"stat_prefix\":\"out-0\"}}]}],\"internal_listener\":{},\"listener_filters\":[{\"name\":\"envoy.filters.listener.tls_inspector\",\"typed_config\":{\"@type\":\"type.googleapis.com/envoy.extensions.filters.listener.tls_inspector.v3.TlsInspector\"}}],\"listener_filters_timeout\":\"10s\",\"name\":\"tls-0\"}]}}"
+        },
+        "labels": {
+          "app.kubernetes.io/name": "offmenu-egress-proxy",
+          "app.kubernetes.io/part-of": "offmenu"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "args": [
+              "--config-path",
+              "/etc/offmenu-egress/envoy.json",
+              "--disable-hot-restart",
+              "--log-level",
+              "warning"
+            ],
+            "command": [
+              "/usr/local/bin/envoy"
+            ],
+            "image": "docker.io/envoyproxy/envoy@sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "imagePullPolicy": "IfNotPresent",
+            "name": "envoy",
+            "ports": [
+              {
+                "containerPort": 3128,
+                "name": "connect"
+              },
+              {
+                "containerPort": 3129,
+                "name": "google"
+              }
+            ],
+            "readinessProbe": {
+              "periodSeconds": 5,
+              "tcpSocket": {
+                "port": "connect"
+              }
+            },
+            "resources": {
+              "limits": {
+                "cpu": "250m",
+                "ephemeral-storage": "128Mi",
+                "memory": "192Mi"
+              },
+              "requests": {
+                "cpu": "25m",
+                "ephemeral-storage": "32Mi",
+                "memory": "64Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "readOnlyRootFilesystem": true
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/etc/offmenu-egress",
+                "name": "config",
+                "readOnly": true
+              }
+            ]
+          }
+        ],
+        "dnsConfig": {
+          "nameservers": [
+            "10.22.0.53"
+          ],
+          "options": [
+            {
+              "name": "ndots",
+              "value": "5"
+            }
+          ],
+          "searches": [
+            "tier1-test.svc.cluster.local",
+            "svc.cluster.local",
+            "cluster.local"
+          ]
+        },
+        "dnsPolicy": "None",
+        "enableServiceLinks": false,
+        "securityContext": {
+          "runAsGroup": 10001,
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 10,
+        "volumes": [
+          {
+            "downwardAPI": {
+              "items": [
+                {
+                  "fieldRef": {
+                    "fieldPath": "metadata.annotations['offmenu.dev/egress-proxy-config']"
+                  },
+                  "path": "envoy.json"
+                }
+              ]
+            },
+            "name": "config"
+          }
+        ]
+      }
+    }
+  }
+}

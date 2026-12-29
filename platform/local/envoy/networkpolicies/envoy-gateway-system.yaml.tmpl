@@ -1,0 +1,237 @@
+# Namespace envoy-gateway-system. Default deny both ways; the policies below are the only
+# openings. Dataplane V2 evaluates policy after Service translation, so every rule names pods and
+# container ports, not Service IPs or Service ports.
+#
+# Pod labels (Envoy Gateway v1.10.0):
+#   controller  control-plane=envoy-gateway, app.kubernetes.io/instance=eg (chart selectorLabels)
+#   certgen     app=certgen (chart templates/certgen.yaml; a pre-install/pre-upgrade hook Job)
+#   proxy       app.kubernetes.io/name=envoy, app.kubernetes.io/component=proxy,
+#               app.kubernetes.io/managed-by=envoy-gateway (internal/infrastructure/kubernetes/proxy
+#               resource.go EnvoyAppLabel), plus gateway.envoyproxy.io/owning-gateway-name/-namespace
+#
+# Ports: the proxy listens on listener port + 10000 for listener ports below 1024
+# (internal/gatewayapi/listener.go, wellKnownPortShift), so Gateway listener 80 is container port
+# 10080. The controller serves xDS on 18000.
+#
+# Kubelet probes (controller 8081, envoy 19003, shutdown-manager 19002) come from the node and
+# are not opened here, on the same assumption as platform/twingate (Dataplane V2 allows traffic
+# from the pod's own node). If a pod turns unready right after this is applied, suspect that.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# DNS for every pod here. The proxy resolves the controller's Service name for xDS
+# (envoy-gateway.envoy-gateway-system.svc.cluster.local, STRICT_DNS) and the remote JWKS host.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              # NodeLocal DNSCache is on: pods' DNS goes to node-local-dns first.
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Controller and certgen Job to the Kubernetes API server. The `kubernetes` Service
+# ({{render.kubernetesServiceIP}}:443) translates to the control plane's private endpoint {{cluster.apiServer}}:{{cluster.apiServerPort}} (see
+# `kubectl get endpointslice -n default -l kubernetes.io/service-name=kubernetes`).
+# If that address changes, this rule must change with it (platform/twingate uses the whole node
+# subnet {{cluster.nodeRange}} for the same rule).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: controller-egress-apiserver
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      control-plane: envoy-gateway
+      app.kubernetes.io/instance: eg
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{cluster.apiServer}}/32
+      ports:
+        - protocol: TCP
+          port: {{cluster.apiServerPort}}
+---
+# Same opening for the certgen Job, which creates the controller's and proxies' xDS TLS Secrets
+# before every install and upgrade. The proxies get no API access.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: certgen-egress-apiserver
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      app: certgen
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{cluster.apiServer}}/32
+      ports:
+        - protocol: TCP
+          port: {{cluster.apiServerPort}}
+---
+# xDS: proxies to the controller, TCP 18000. 18001 (rate limit) and 18002 (Wasm) stay closed:
+# neither feature is used.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: controller-ingress-xds
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      control-plane: envoy-gateway
+      app.kubernetes.io/instance: eg
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 18000
+---
+# Proxy ingress (local profile): only the stand-in identity gateway's pods
+# (namespace offmenu-identity, Deployment standin; platform/local/identity), on the HTTP listener
+# (Gateway port 80, container port 10080). They take the place of the Twingate Gateway's pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: proxy-ingress-from-standin
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+{{render.gatewayPeers}}
+      ports:
+        - protocol: TCP
+          port: 10080
+---
+# Proxy egress: the controller (xDS) and app pods.
+#
+# App pods: any pod in a namespace labelled app.kubernetes.io/part-of=offmenu (the baseline
+# template sets it) other than the platform's own namespaces, on any port (each app picks its
+# port; the app's own allow-ingress-from-envoy policy is the other half). The platform
+# namespaces are excluded by name so a mislabelled policy there cannot be reached through Envoy;
+# in the local profile also the stand-in's (offmenu-identity) and the storage
+# emulator's (offmenu-storage).
+#
+# The key set is not here: the stand-in's, opened on its one port by proxy-egress-jwks below.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: proxy-egress
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              control-plane: envoy-gateway
+              app.kubernetes.io/instance: eg
+      ports:
+        - protocol: TCP
+          port: 18000
+    - to:
+        - namespaceSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/part-of
+                operator: In
+                values: [offmenu]
+              - key: kubernetes.io/metadata.name
+                operator: NotIn
+                values: [envoy-gateway-system, twingate, twingate-connector, offmenu-identity, offmenu-storage]
+---
+# Proxy egress to the token signing keys (local profile): the stand-in's key
+# set {{jwt.jwksUri}}, served by its pods on container port 8081 behind the
+# Service standin, port 80. Nothing public: in the local profile Envoy needs no address outside the
+# cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: proxy-egress-jwks
+  namespace: envoy-gateway-system
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: envoy
+      app.kubernetes.io/component: proxy
+      app.kubernetes.io/managed-by: envoy-gateway
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: offmenu-identity
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: standin
+      ports:
+        - protocol: TCP
+          port: 8081

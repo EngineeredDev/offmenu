@@ -1,0 +1,34 @@
+# Namespace offmenu-backup. Default deny both ways; nothing connects to the job. It reaches the API
+# server only (it uses the address Kubernetes puts in its environment, so no DNS): no Google, no
+# internet, no app.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: offmenu-backup
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# The control plane's private endpoint, as in platform/sleep, platform/accesslog and platform/flux. If
+# it changes, change all.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: offmenu-backup
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-backup
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 10.20.0.2/32
+      ports:
+        - protocol: TCP
+          port: 443

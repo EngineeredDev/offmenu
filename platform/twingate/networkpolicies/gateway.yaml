@@ -1,0 +1,103 @@
+# Namespace twingate-gateway. Default deny both ways.
+#   Ingress: only the Connector pods, TCP 8443 (Service port 443 -> containerPort https 8443).
+#            Metrics port 9090 is not opened: nothing scrapes it yet.
+#   Egress:  kube-dns, and TCP 443 to public addresses for the token signing keys at
+#            https://offmenu.twingate.example/api/v1/jwk/ec (gateway internal/config/config.go JWKSURL);
+#            Envoy's proxy pods on TCP 10080, the only web app upstream.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-ingress-from-connector
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+      app.kubernetes.io/instance: twingate-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: twingate-connector
+          podSelector:
+            matchExpressions:
+              - key: connector.twingate.com/name
+                operator: Exists
+      ports:
+        - protocol: TCP
+          port: 8443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-egress
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              # NodeLocal DNSCache is on: pods' DNS goes to node-local-dns first.
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+    # Every web app request goes to Envoy's Service envoy-offmenu:80 (HTTP_PROXY in
+    # values-gateway.yaml). Dataplane V2 checks policy after the Service is translated, so this
+    # names the proxy pods and their container port (Gateway listener 80 + 10000). Envoy's side is
+    # platform/envoy/networkpolicies/envoy-gateway-system.yaml proxy-ingress-from-twingate-gateway.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+      ports:
+        - protocol: TCP
+          port: 10080

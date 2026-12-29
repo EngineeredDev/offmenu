@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{name}}</title>
+</head>
+<body>
+  <h1>{{name}}</h1>
+  <p id="visitor">Asking the platform who you are...</p>
+  <p id="elsewhere" hidden>The portal's <a href="{{portal}}">"Who am I" page</a> shows who you are.</p>
+  <p>This is a static site. The platform checked who you are before it sent you this page, and it let you in. The script below asks <code>/_offmenu/whoami</code> for your name, and the platform answers with the <code>X-User</code> header it sent.</p>
+  <p>Edit <code>site/index.html</code>, then deploy again.</p>
+  <script>
+    const visitor = document.getElementById("visitor");
+    fetch("/_offmenu/whoami", { cache: "no-store" })
+      .then((response) => {
+        const type = response.headers.get("content-type") || "";
+        if (!response.ok || !type.startsWith("application/json")) throw new Error(`no whoami answer (${response.status})`);
+        return response.json();
+      })
+      .then((who) => {
+        if (typeof who.user !== "string") {
+          visitor.textContent = "The platform sent no name with this request.";
+          return;
+        }
+        const name = document.createElement("strong");
+        name.textContent = who.user;
+        visitor.replaceChildren("Hello, ", name, ".");
+      })
+      .catch(() => {
+        visitor.textContent = "This page could not ask the platform who you are: it is open from a file, or the platform's static server is older than this page.";
+        document.getElementById("elsewhere").hidden = false;
+      });
+  </script>
+</body>
+</html>

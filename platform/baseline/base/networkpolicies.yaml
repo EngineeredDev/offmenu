@@ -1,0 +1,101 @@
+# Default deny both ways; the policies below are the only openings. NetworkPolicy allows are
+# additive, so per-app allowances go in extra policies, never in edits to these.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Dataplane V2 applies egress policy after Service translation, so the rule must match the DNS
+# pods, not the kube-dns Service IP. With NodeLocal DNSCache on (the default on Standard from
+# 1.34.1-gke.3720000), queries to the kube-dns Service IP land on the node's node-local-dns
+# pod, which under Dataplane V2 is an ordinary pod, not hostNetwork. Both selectors are kept
+# so DNS works with the cache on or off.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              - key: k8s-app
+                operator: In
+                values:
+                  - kube-dns
+                  - node-local-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# Public addresses only. The excepted ranges hold the nodes, pods, Services and the control
+# plane's internal endpoint (all in 10.20.0.0/14 today), the GKE metadata server
+# (169.254.169.254 and 169.254.169.252), and every non-RFC 1918 range GKE accepts for pod or
+# Service ranges, so the template stays correct if the cluster's ranges change.
+# IPv4 only: the cluster is single-stack, and with no IPv6 allow, default-deny drops IPv6.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-public-egress
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.0.0.0/24
+              - 192.0.2.0/24
+              - 192.88.99.0/24
+              - 192.168.0.0/16
+              - 198.18.0.0/15
+              - 198.51.100.0/24
+              - 203.0.113.0/24
+              - 224.0.0.0/4
+              - 240.0.0.0/4
+---
+# >>> PARAMETER: where Envoy Gateway's data-plane pods run. <<<
+# Assumes the default deployment mode: proxies in envoy-gateway-system, labelled by Envoy
+# Gateway as below. Confirm against the real pods, and change it
+# here (one place) if they differ. In Envoy's "gateway namespace" mode the proxies run in the
+# Gateway's own namespace instead, and the namespace label below must change with it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-envoy
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          # Envoy Gateway's EnvoyAppLabel() in internal/infrastructure/kubernetes/proxy.
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway

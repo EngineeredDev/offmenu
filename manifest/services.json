@@ -1,0 +1,25 @@
+{
+  "about": "The platform's catalog of backing services. A manifest names a service and its major version only (services: postgres: 18); each supported major maps to exactly one image, pinned by digest. Minor and patch updates are the platform's: change the digest here, rebuild the manifest repository tree, and every app restarts at the next publish. retired: true keeps a major running for the apps that already use it, fails the manifest gate for any app that would start using it, and lists those apps in the reaper report. manifest/schema.json lists the same majors (a test checks it). Images come from Docker Hub by digest, like the egress proxy's Envoy (generator/platform.json tier1.proxyImage).",
+  "services": {
+    "postgres": {
+      "env": "DATABASE_URL",
+      "majors": {
+        "17": { "image": "docker.io/library/postgres:17.12-alpine@sha256:34261f594522cf41dfcb76aefd42b9d201098b0e6b23c9c68733f169e4218b6f", "retired": false },
+        "18": { "image": "docker.io/library/postgres:18.7-alpine@sha256:75dcac3dfb1cd01ca3536910bbc84128759362f8b118bf8c55b38a94f68f3b73", "retired": false }
+      }
+    },
+    "redis": {
+      "env": "REDIS_URL",
+      "majors": {
+        "7": { "image": "docker.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe", "retired": false },
+        "8": { "image": "docker.io/library/redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3", "retired": false }
+      }
+    },
+    "rabbitmq": {
+      "env": "AMQP_URL",
+      "majors": {
+        "4": { "image": "docker.io/library/rabbitmq:4.2.9-alpine@sha256:cd4f5c5bb4ffe530dba84770a8d139b8518470cdd385fec9cf014ebfff6bb009", "retired": false }
+      }
+    }
+  }
+}

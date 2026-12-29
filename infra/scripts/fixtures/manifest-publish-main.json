@@ -1,0 +1,196 @@
+{
+  "resource_changes": [
+    {
+      "address": "google_iam_workload_identity_pool_provider.manifests[0]",
+      "mode": "managed",
+      "type": "google_iam_workload_identity_pool_provider",
+      "name": "manifests",
+      "index": 0,
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "attribute_condition": "assertion.repository_id == \"900000000001\" && assertion.ref == \"refs/heads/main\" && assertion.workflow_ref == \"example-org/offmenu-manifests/.github/workflows/manifest-publish.yml@refs/heads/main\" && assertion.job_workflow_ref == \"example-org/offmenu-manifests/.github/workflows/manifest-publish.yml@refs/heads/main\" && assertion.event_name in [\"push\", \"workflow_run\", \"workflow_dispatch\", \"schedule\"] && assertion.runner_environment == \"github-hosted\"",
+          "attribute_mapping": {
+            "attribute.publisher": "\"offmenu-manifests\"",
+            "google.subject": "\"repository_id/\" + assertion.repository_id + \"/run/\" + assertion.run_id"
+          },
+          "aws": [],
+          "deletion_policy": "DELETE",
+          "description": "manifest-publish.yml on main of the manifest repository only",
+          "disabled": null,
+          "display_name": "offmenu manifest publish",
+          "oidc": [
+            {
+              "allowed_audiences": null,
+              "issuer_uri": "https://token.actions.githubusercontent.com",
+              "jwks_json": null
+            }
+          ],
+          "project": "not-a-google-project",
+          "saml": [],
+          "timeouts": null,
+          "workload_identity_pool_id": "offmenu-github",
+          "workload_identity_pool_provider_id": "manifests",
+          "x509": []
+        },
+        "after_unknown": {
+          "attribute_mapping": {},
+          "aws": [],
+          "id": true,
+          "name": true,
+          "oidc": [
+            {}
+          ],
+          "saml": [],
+          "state": true,
+          "x509": []
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "attribute_mapping": {},
+          "aws": [],
+          "oidc": [
+            {}
+          ],
+          "saml": [],
+          "x509": []
+        },
+        "after_identity": {
+          "project": null,
+          "workload_identity_pool_id": null,
+          "workload_identity_pool_provider_id": null
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.manifests_publish[\"offmenu/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "manifests_publish",
+      "index": "offmenu/",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "offmenu/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "rapid_cache_config": []
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder.manifests_publish[\"releases/\"]",
+      "mode": "managed",
+      "type": "google_storage_managed_folder",
+      "name": "manifests_publish",
+      "index": "releases/",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "force_destroy": false,
+          "name": "releases/",
+          "rapid_cache_config": [],
+          "timeouts": null
+        },
+        "after_unknown": {
+          "create_time": true,
+          "deletion_policy": true,
+          "id": true,
+          "metageneration": true,
+          "rapid_cache_config": [],
+          "self_link": true,
+          "update_time": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "rapid_cache_config": []
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_releases",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "manifests_publish_releases",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "releases/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectViewer"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "condition": []
+        }
+      }
+    },
+    {
+      "address": "google_storage_managed_folder_iam_member.manifests_publish_writer",
+      "mode": "managed",
+      "type": "google_storage_managed_folder_iam_member",
+      "name": "manifests_publish_writer",
+      "provider_name": "registry.terraform.io/hashicorp/google",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "bucket": "offmenu-manifests-not-a-google-project",
+          "condition": [],
+          "managed_folder": "offmenu/",
+          "member": "principalSet://iam.googleapis.com/projects/210987654321/locations/global/workloadIdentityPools/offmenu-github/attribute.publisher/offmenu-manifests",
+          "role": "roles/storage.objectUser"
+        },
+        "after_unknown": {
+          "condition": [],
+          "etag": true,
+          "id": true
+        },
+        "before_sensitive": false,
+        "after_sensitive": {
+          "condition": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Breaks one rule: githubRepositoryId unquoted, so a number, not a string.
+name: repo-id-number
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  githubRepositoryId: 812345678
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

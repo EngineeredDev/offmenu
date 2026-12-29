@@ -1,0 +1,80 @@
+# Namespace twingate-connector. Default deny both ways (the Connector only dials out); egress to:
+#   - kube-dns (UDP/TCP 53): resolves the Gateway's Service name and Twingate hosts
+#   - the Gateway pods, TCP 8443 (the Service's 443 after translation)
+#   - public addresses only, per https://www.twingate.com/docs/connector-best-practices:
+#       TCP 443          Controller and Relays
+#       TCP 30000-31000  Relays, when peer-to-peer is unavailable
+#       UDP 1-65535      peer-to-peer and QUIC (optional; drop this rule to force Relay traffic)
+# Private ranges and the metadata server stay blocked. Resources that the
+# Connector reaches directly (not through the Gateway) will need their own egress rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: twingate-connector
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: connector-egress
+  namespace: twingate-connector
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchExpressions:
+              # NodeLocal DNSCache is on: pods' DNS goes to node-local-dns first.
+              - key: k8s-app
+                operator: In
+                values: [kube-dns, node-local-dns]
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{twingate.namespace}}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: gateway
+              app.kubernetes.io/instance: {{twingate.gatewayRef.name}}
+      ports:
+        - protocol: TCP
+          port: 8443
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 0.0.0.0/8
+              - 10.0.0.0/8
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+              - 169.254.0.0/16
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 30000
+          endPort: 31000
+        - protocol: UDP
+          port: 1
+          endPort: 65535

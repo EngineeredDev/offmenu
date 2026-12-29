@@ -1,0 +1,10 @@
+# A static site built on GitHub: offmenu init writes its workflow.
+name: handbook
+description: The Acme handbook, built from its repository.
+owner: sam.ito@acme.example
+tier: 0
+source:
+  githubRepositoryId: "555000111"
+type: static
+access:
+  everyone: true

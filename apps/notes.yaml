@@ -1,0 +1,14 @@
+# Acceptance app: a row store backed by SQLite with
+# Litestream backup. Kept as the live SQLite example. It is an API with no page at /:
+# POST /rows stores the request body, GET /rows lists the rows.
+name: notes
+description: SQLite and Litestream acceptance app for the tests.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+database: sqlite

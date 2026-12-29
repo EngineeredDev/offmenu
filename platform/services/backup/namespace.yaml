@@ -1,0 +1,29 @@
+# The daily backup job's namespace and identity. Applied by hand, like the
+# rest of platform/; Flux does not own it.
+#
+# No `app.kubernetes.io/part-of: offmenu` label on purpose (as platform/sleep/namespace.yaml): the
+# Gateway accepts routes from namespaces with that label. The name starts with `offmenu`, which the
+# manifest schema reserves, so no app can be called this.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: offmenu-backup
+  labels:
+    app.kubernetes.io/name: offmenu-backup
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+# Its only credential is its own ServiceAccount token (projected in cronjob.yaml), for the API
+# server. No Google identity: GKE's CSI driver makes the disk snapshots with its own.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup
+  namespace: offmenu-backup
+  labels:
+    app.kubernetes.io/name: offmenu-backup
+automountServiceAccountToken: false

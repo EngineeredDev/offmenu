@@ -1,0 +1,9 @@
+name: renewed
+description: Acceptance fixture, a worker renewed 10 days before the report time.
+owner: olivia@example.org
+tier: 0
+source:
+  laptop: true
+type: container
+kind: worker
+renewedOn: 2027-05-22

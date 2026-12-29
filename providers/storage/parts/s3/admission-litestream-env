@@ -1,0 +1,17 @@
+
+    # ---- The Litestream containers on S3 -------------------------------------------------------
+    # Exactly the generator's environment (providers/storage/pod/s3.ts litestreamEnv): in the cloud the role of this
+    # namespace's litestream account, the token file and the configured STS endpoint; locally the installation's own key pair.
+    # The replica URL is this namespace's folder of the backup bucket on the configured endpoint, and no other
+    # argument names a URL. No envFrom.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || variables.isProxyDeployment ||
+        variables.initContainers.all(c, !(c.name in variables.litestreamContainers) || (
+          has(c.env) && c.env == variables.s3LitestreamEnv && !has(c.envFrom) &&
+          has(c.args) && size(c.args) > 0 && c.args[size(c.args) - 1] == variables.s3ReplicaUrl &&
+          c.args.all(a, a == variables.s3ReplicaUrl || !a.contains('://'))))
+      messageExpression: >-
+        "[s3-litestream] the Litestream containers' environment is exactly the platform's (" +
+        (variables.s3PodCredential ? 'the role ' + variables.s3LitestreamEnv[1].value + ', the token file and the STS endpoint' : "the installation's own key pair") +
+        "), none from a ConfigMap or Secret, and their replica URL is exactly " + variables.s3ReplicaUrl
+      reason: Invalid

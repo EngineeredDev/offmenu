@@ -1,0 +1,9 @@
+name: wiki
+description: Reaper test fixture wiki.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: true
+type: static
+access:
+  everyone: true

@@ -1,0 +1,8 @@
+# Flux in the local profile. `offmenu up` applies this folder of the local render
+# (`kubectl apply --server-side -k <cluster.stateDir>/platform/flux`): Flux's install exactly as in
+# the cloud (install/rendered.yaml). The Bucket source reads
+# the in-cluster S3 server with provider generic (sync.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - install/rendered.yaml

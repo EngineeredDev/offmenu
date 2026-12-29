@@ -1,0 +1,34 @@
+{
+  "apiVersion": "twingate.com/v1beta",
+  "kind": "TwingateResource",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/app": "manuals",
+      "offmenu.dev/owner": "olivia@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "manuals",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "app-manuals",
+    "namespace": "twingate-gateway"
+  },
+  "spec": {
+    "address": "manuals.offmenu.int",
+    "downstream": {
+      "port": 443,
+      "tlsMode": "TLS13"
+    },
+    "gatewayRef": {
+      "name": "twingate-gateway",
+      "namespace": "twingate-gateway"
+    },
+    "isBrowserShortcutEnabled": false,
+    "name": "offmenu-manuals",
+    "type": "WebApp",
+    "upstream": {
+      "port": 80,
+      "tlsMode": "NONE"
+    }
+  }
+}

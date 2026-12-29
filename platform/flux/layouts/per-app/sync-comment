@@ -1,0 +1,8 @@
+# The one source, and the index: the one Kustomization the platform applies in the per-app layout.
+#
+# Flow: infra/scripts/publish.ts generates every app's objects and syncs them to
+# {{render.manifestsUrl}}offmenu/, with the folder flux/ that holds one Kustomization per
+# folder. source-controller polls that prefix every minute and packs it into an artifact; a new artifact revision
+# triggers kustomize-controller at once. The index applies ./offmenu/flux as flux-system/offmenu-index: it creates,
+# changes and prunes the app Kustomizations offmenu-app-<folder>, and each of those applies ./offmenu/<folder> as
+# flux-system/offmenu-applier and prunes what left that folder. Nothing pushes into the cluster.

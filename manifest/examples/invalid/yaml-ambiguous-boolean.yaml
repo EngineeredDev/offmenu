@@ -1,0 +1,12 @@
+# Breaks one rule: A YAML 1.1 boolean (yes).
+name: yaml-ambiguous-boolean
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 0
+source:
+  laptop: yes
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users

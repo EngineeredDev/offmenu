@@ -1,0 +1,37 @@
+# Registers the Gateway with Twingate. Apply after the gateway Helm release, which creates the
+# Service and the TLS Secret these refer to.
+#
+# The operator reads ca.crt from the Secret and creates an X509 Certificate Authority in Twingate.
+# It then creates a Gateway whose address is <service>.<namespace>.svc.cluster.local:<port>
+# (ClusterIP Service; kubernetes-operator v3.0.2 app/utils_k8s.py resolve_service_address).
+# Neither object makes the operator create any Kubernetes object.
+apiVersion: twingate.com/v1beta
+kind: TwingateCertificateAuthority
+metadata:
+  name: twingate-gateway-ca
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  # Must be unique in the tenant. Immutable.
+  name: offmenu-gke-gateway-ca
+  type: X509
+  secretRef:
+    name: twingate-gateway-tls
+    namespace: twingate-gateway
+---
+apiVersion: twingate.com/v1beta
+kind: TwingateGateway
+metadata:
+  name: twingate-gateway
+  namespace: twingate-gateway
+  labels:
+    app.kubernetes.io/part-of: offmenu
+spec:
+  serviceRef:
+    name: twingate-gateway
+    namespace: twingate-gateway
+    port: 443
+  x509CertificateAuthorityRef:
+    name: twingate-gateway-ca
+    namespace: twingate-gateway

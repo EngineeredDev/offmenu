@@ -1,0 +1,35 @@
+# op: create
+# as: index
+# needs: none
+# expect: forbidden
+# why: the index writes Kustomizations only (RBAC)
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "x",
+    "namespace": "static-test"
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "a": "b"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "a": "b"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "x",
+            "image": "x"
+          }
+        ]
+      }
+    }
+  }
+}

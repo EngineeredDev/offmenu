@@ -1,0 +1,17 @@
+# App #0: the declared read-only grant on platform data, as the portal has it.
+name: portal
+description: The apps portal.
+owner: alice@example.com
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  everyone: true
+platform:
+  read:
+    - apps
+    - deploys
+    - visits
+  visitorGroups: true

@@ -1,0 +1,11 @@
+name: {{name}}
+description: A starter web app in Python.
+owner: {{owner}}
+tier: 0
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  users:
+    - {{owner}}

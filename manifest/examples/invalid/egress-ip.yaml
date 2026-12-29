@@ -1,0 +1,15 @@
+# Breaks one rule: an egress host is a name, not an IP address.
+name: egress-ip
+description: Example manifest that breaks exactly one rule.
+owner: jane.doe@example.org
+tier: 1
+source:
+  laptop: true
+type: container
+port: 8080
+access:
+  groups:
+    - offmenu-users
+egress:
+  hosts:
+    - 203.0.113.6

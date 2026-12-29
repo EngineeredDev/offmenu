@@ -1,0 +1,99 @@
+{
+  "apiVersion": "gateway.envoyproxy.io/v1alpha1",
+  "kind": "SecurityPolicy",
+  "metadata": {
+    "annotations": {
+      "offmenu.dev/co-owner": "john.roe@example.org",
+      "offmenu.dev/owner": "jane.doe@example.org"
+    },
+    "labels": {
+      "app.kubernetes.io/name": "notes",
+      "app.kubernetes.io/part-of": "offmenu"
+    },
+    "name": "notes",
+    "namespace": "notes"
+  },
+  "spec": {
+    "authorization": {
+      "defaultAction": "Deny",
+      "rules": [
+        {
+          "action": "Allow",
+          "name": "allow-groups",
+          "principal": {
+            "jwt": {
+              "claims": [
+                {
+                  "name": "user.groups",
+                  "valueType": "StringArray",
+                  "values": [
+                    "offmenu-users"
+                  ]
+                }
+              ],
+              "provider": "twingate-gat"
+            }
+          }
+        },
+        {
+          "action": "Allow",
+          "name": "allow-users",
+          "principal": {
+            "jwt": {
+              "claims": [
+                {
+                  "name": "user.username",
+                  "valueType": "String",
+                  "values": [
+                    "alice@example.org"
+                  ]
+                }
+              ],
+              "provider": "twingate-gat"
+            }
+          }
+        }
+      ]
+    },
+    "jwt": {
+      "providers": [
+        {
+          "audiences": [
+            "offmenu"
+          ],
+          "claimToHeaders": [
+            {
+              "claim": "user.username",
+              "header": "X-User"
+            },
+            {
+              "claim": "user.id",
+              "header": "X-User-Id"
+            }
+          ],
+          "extractFrom": {
+            "headers": [
+              {
+                "name": "X-Twingate-GAT"
+              }
+            ]
+          },
+          "issuer": "twingate-example",
+          "name": "twingate-gat",
+          "remoteJWKS": {
+            "cacheDuration": "300s",
+            "failedRefetchDuration": "30s",
+            "uri": "https://offmenu.twingate.example/api/v1/jwk/ec"
+          }
+        }
+      ]
+    },
+    "targetRefs": [
+      {
+        "group": "gateway.networking.k8s.io",
+        "kind": "HTTPRoute",
+        "name": "notes"
+      }
+    ]
+  }
+}

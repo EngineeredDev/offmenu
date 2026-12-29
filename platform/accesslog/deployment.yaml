@@ -1,0 +1,94 @@
+# The collector (collector/collector.ts). One replica, Recreate: two collectors would read the
+# same lines and write them twice. Restricted Pod Security, non-root, read-only root filesystem,
+# no writable volume (it keeps everything in memory and in the bucket).
+#
+# Liveness: no probe. The program exits on its own when it has not completed a read-and-write
+# cycle for 30 minutes (OFFMENU_STUCK_SECONDS), so the kubelet restarts it and the restart count
+# shows; a stale summary in the bucket shows it to the reaper either way.
+#
+# IMAGE: replace the placeholder digest with the pushed one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  namespace: offmenu-access-log
+  labels:
+    app.kubernetes.io/name: offmenu-access-log
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: offmenu-access-log
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: offmenu-access-log
+    spec:
+      serviceAccountName: collector
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: us-central1-docker.pkg.dev/not-a-google-project/offmenu/offmenu-access-log@sha256:62fafcc85dc87b1e7ffffd4c5dd388ab4a7cc514453e855e4230a0ffcca4b928
+          env:
+            - name: OFFMENU_BUCKET
+              value: offmenu-access-log-not-a-google-project
+            - name: OFFMENU_KUBE_TOKEN_FILE
+              value: /var/run/offmenu/kube/token
+            - name: OFFMENU_KUBE_CA_FILE
+              value: /var/run/offmenu/kube/ca.crt
+            - name: OFFMENU_GCP_TOKEN_FILE
+              value: /var/run/offmenu/gcp/token
+            # The audience verified live for Litestream.
+            - name: OFFMENU_STS_AUDIENCE
+              value: identitynamespace:not-a-google-project.svc.id.goog:https://container.googleapis.com/v1/projects/not-a-google-project/locations/us-central1-a/clusters/offmenu
+            - name: OFFMENU_POLL_SECONDS
+              value: "30"
+            - name: OFFMENU_FLUSH_SECONDS
+              value: "600"
+          # Measured in Docker (linux/arm64, the same program and base): about 22 MiB anonymous
+          # memory with a full day of log; the rest of the cgroup is Node's binary in page cache.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tokens
+              mountPath: /var/run/offmenu
+              readOnly: true
+      volumes:
+        # Two tokens, both refreshed by the kubelet at 80 % of their life:
+        # - kube/token: audience the API server (the default), for pods/log in envoy-gateway-system;
+        # - gcp/token: audience the workload pool, exchanged at STS for the bucket grants.
+        - name: tokens
+          projected:
+            sources:
+              - serviceAccountToken:
+                  path: kube/token
+                  expirationSeconds: 3600
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: kube/ca.crt
+              - serviceAccountToken:
+                  path: gcp/token
+                  audience: not-a-google-project.svc.id.goog
+                  expirationSeconds: 3600

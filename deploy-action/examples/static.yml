@@ -1,0 +1,27 @@
+# .github/workflows/offmenu.yml in a type: static app's repository. The site
+# is built first, by whatever the repository uses; the action needs only the built folder.
+# Replace <OWNER>/deploy-action@v1 with where the action is published (deploy-action/README.md).
+name: offmenu deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: offmenu-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci && npm run build
+      - uses: <OWNER>/deploy-action@v1
+        with:
+          app: my-static-app
+          static-dir: dist

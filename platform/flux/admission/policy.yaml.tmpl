@@ -1,0 +1,758 @@
+# The fixed fields of generated objects, enforced a second time, in the API server.
+#
+# The generator already refuses to emit a breaking object (generator/generate.ts
+# checkInvariants). This policy checks the same rules again at admission, so a bucket written by
+# hand, an old or modified generator, or a compromised publisher still cannot get a breaking
+# object into the cluster through Flux. ValidatingAdmissionPolicy is GA since Kubernetes 1.30 and
+# needs no controller; the rules are CEL.
+#
+# Who: only flux-system/offmenu-applier, the identity kustomize-controller impersonates for every
+# apply (../applier.yaml). Matching by user name rather than by namespace label keeps the running
+# platform out of scope: echo and manuals carry the same app.kubernetes.io/part-of=offmenu label
+# as generated namespaces, and an administrator applies platform objects by hand.
+#
+# What the applier may touch (rule names in brackets appear in every denial):
+{{layout:admission-comment-owned}}
+{{provider:identity:admission-comment-owned}} One exception: the `default`
+#                 ServiceAccount that Kubernetes creates in every new namespace, inside a
+#                 namespace the applier owns.
+#   [namespace]   app objects only in an app namespace it owns, never in a platform or reserved
+{{provider:identity:admission-comment-namespace}}
+#   then one rule per kind for the fixed fields, the same as checkInvariants:
+#   [gcp-volume] and [litestream] for the Litestream containers of `database: sqlite` apps;
+#   [static] for the fetch sidecar of `type: static` apps;
+#   [wake-page] for the waking page of a sleeping app (the Deployment rules are unchanged: a
+#   sleeping app's Deployment differs only in replicas, which the sleep controller owns,
+#   platform/sleep/admission.yaml); the platform reader (declared platform access,
+#   generator PLATFORM_READ): the ServiceAccount platform-reader, the gcp volume read-only in the
+#   app container and the X-User-Groups header, each only in namespace portal ([baseline], [pod],
+#   [gcp-volume], [litestream], [policy-jwt]; any app may opt in to X-User-Groups and
+#   X-User-Id, so [policy-jwt] fixes only their shape, and [route-rules] requires every route
+#   to set X-Forwarded-Proto: https); tier 1 ([tier1-secrets], [tier1-proxy]);
+#   [services] for the postgres, redis and rabbitmq sidecars (platform/services);
+#   the app's own process containers and its `release` init container;
+#   previews:
+#  a slot namespace <app>-pv<1-5> names its parent ([preview-namespace]), its route's host is
+#   <parent>-pr-<n>.{{domain}} ([route-hostname]), it holds no Litestream, backup or identity but the static
+#   fetcher's ([preview-pod], [preview-volume], [baseline]), only it may say idle-minutes ([idle-minutes]), and
+#   everywhere else a pod that mounts the claim data at /data keeps its Litestream containers ([sqlite-backup]).
+#
+# Not expressible here (each object is checked alone, with no view of the others or of the
+# manifests): "no two objects with the same kind, namespace and name" (the API server enforces
+# names anyway); that an access object's app or group comes from a real manifest; that an app
+# resource exists for an app access object; that two generated objects are consistent with each
+# other. The baseline NetworkPolicies are pinned by name and by their essential shape, not byte
+# for byte.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: offmenu-applier
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    matchPolicy: Equivalent
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [namespaces, serviceaccounts, resourcequotas, limitranges, services, persistentvolumeclaims{{provider:secrets:admission-resources?}}]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        resources: [networkpolicies]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [deployments]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [gateway.networking.k8s.io]
+        apiVersions: [v1]
+        resources: [httproutes]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [gateway.envoyproxy.io]
+        apiVersions: [v1alpha1]
+        resources: [securitypolicies, backendtrafficpolicies]
+        operations: [CREATE, UPDATE, DELETE]
+      - apiGroups: [twingate.com]
+        apiVersions: [v1beta]
+        resources: [twingateresources, twingateresourceaccesses]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: applier-only
+      expression: request.userInfo.username == 'system:serviceaccount:flux-system:offmenu-applier'
+  variables:
+    # Fixed values: generator/platform.json. Change both together.
+    - name: domain
+      expression: "'{{domain}}'"
+    - name: registry
+      expression: "'{{registry}}'"
+    # generator/platform.json `sqlite` and generator/generate.ts
+    # LITESTREAM / gcpCredentials(). Change all three together.
+    - name: litestreamImage
+      expression: "'{{sqlite.litestreamImage}}'"
+    - name: litestreamContainers
+      expression: "['backup-check', 'restore', 'litestream']"
+{{provider:storage:admission-variables}}
+    # generator/platform.json `static` and generator/generate.ts STATIC. Change
+    # all three together. The image is the all-zero placeholder until it is pushed; no pod can
+    # pull it, so nothing static runs until an administrator sets the real digest here.
+    - name: staticImage
+      expression: "'{{static.image}}'"
+    - name: staticBucket
+      expression: "'{{static.bucket}}'"
+    # The waking page of a sleeping app, generator/generate.ts SLEEP.page byte for byte
+    # (generator test "admission policy pins the waking page" compares them). Change both together.
+    - name: wakePage
+      expression: >-
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>Waking up</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Waking up</h1><p>This app was asleep because nobody used it for a while. Your visit is waking it; its data is kept.</p><p>This page reloads every 5 seconds and shows the app as soon as it is ready, usually in under a minute.</p></body></html>'
+    # The archived page of an archived app, generator/generate.ts ARCHIVE.page byte for
+    # byte (generator test "admission policy pins the archived page" compares them). Change both together.
+    - name: archivedPage
+      expression: >-
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Archived</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>Archived</h1><p>This app was archived because nobody used it for a long time. It is not running, and its data is kept for a year.</p><p>Its owner can ask the platform team to restore it; the portal shows who owns it.</p></body></html>'
+    # Declared platform access, generator/generate.ts PLATFORM_READ (generator test
+    # "the admission policy pins the platform reader ..." compares them). Change both together.
+    # Only the app named portal may declare it (manifest schema), so only its namespace may hold it.
+    - name: platformReader
+      expression: "'platform-reader'"
+    - name: platformReadApps
+      expression: "['portal']"
+    - name: groupsHeader
+      expression: "'X-User-Groups'"
+    # generator/generate.ts IDENTITY (generator test "the admission policy pins ... the
+    # identity headers and the scheme" compares them). Any app may opt in to the visitor's ID and
+    # groups (manifest `identity`; the manifest gate holds groups for a code owner), so here only the
+    # shape is fixed: X-User, then optionally the ID, then optionally the groups. And every route
+    # tells the app the scheme the browser used.
+    - name: idHeader
+      expression: "'X-User-Id'"
+    - name: forwardedProto
+      expression: "'X-Forwarded-Proto'"
+    - name: isReaderApp
+      expression: request.namespace in variables.platformReadApps
+    # Tier 1, generator/generate.ts TIER1, SECRETS_SCRIPT and
+    # platform.json tier1 (generator test "the admission policy pins the tier 1 objects" compares
+    # them). Change all together. A tier 1 namespace is one whose Namespace carries the tier label;
+    # only there may the egress proxy, its three NetworkPolicies and the secrets fetcher exist, and
+    # there allow-public-egress may not.
+    - name: proxyImage
+      expression: "'{{tier1.proxyImage}}'"
+    - name: proxyName
+      expression: "'offmenu-egress-proxy'"
+    - name: proxyConfigAnnotation
+      expression: "'{{annotationPrefix}}egress-proxy-config'"
+{{provider:secrets:admission-variables?}}
+    - name: tier1Ns
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.labels) &&
+        namespaceObject.metadata.labels[?'{{annotationPrefix}}tier'].orValue('') == '1'
+    - name: publicExcept
+      expression: "['10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16']"
+    # Backing services, manifest/services.json and generator/generate.ts
+    # SERVICES, POSTGRES_SCRIPT, REDIS_SCRIPT, RABBITMQ_SCRIPT (generator test "the admission policy pins the
+    # service sidecars" compares them). Change all together. Every major of the catalog, retired ones included:
+    # an app already on a retired major keeps running.
+    - name: serviceNames
+      expression: "['postgres', 'redis', 'rabbitmq']"
+    - name: postgresImages
+      expression: >-
+        {'docker.io/library/postgres:17.12-alpine@sha256:34261f594522cf41dfcb76aefd42b9d201098b0e6b23c9c68733f169e4218b6f': '17', 'docker.io/library/postgres:18.7-alpine@sha256:75dcac3dfb1cd01ca3536910bbc84128759362f8b118bf8c55b38a94f68f3b73': '18'}
+    - name: redisImages
+      expression: "['docker.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe', 'docker.io/library/redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3']"
+    - name: rabbitmqImages
+      expression: "['docker.io/library/rabbitmq:4.2.9-alpine@sha256:cd4f5c5bb4ffe530dba84770a8d139b8518470cdd385fec9cf014ebfff6bb009']"
+    - name: postgresScript
+      expression: |-
+        r'''set -eu
+        MAJOR=$1
+        BASE=/var/lib/offmenu/postgres
+        for v in "$BASE"/*/PG_VERSION; do
+          [ -f "$v" ] || continue
+          other=$(basename "$(dirname "$v")")
+          [ "$other" = "$MAJOR" ] && continue
+          if [ -s "$PGDATA/PG_VERSION" ] && [ -f "$BASE/upgrade-$other-to-$MAJOR/done" ]; then continue; fi
+          echo "offmenu-postgres: $BASE/$other holds the data of Postgres $other and this pod runs Postgres $MAJOR without a finished upgrade from it. Refusing to start: run the platform's upgrade or rollback." >&2
+          exit 1
+        done
+        exec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c port=5432 -c shared_buffers=32MB -c max_connections=20 -c max_wal_size=256MB -c min_wal_size=32MB'''
+    - name: redisScript
+      expression: |-
+        r'''set -eu
+        mkdir -p /var/lib/offmenu/redis
+        exec redis-server --bind 127.0.0.1 --port 6379 --protected-mode yes --dir /var/lib/offmenu/redis --appendonly yes --appendfsync everysec --maxmemory 64mb --enable-protected-configs no --enable-debug-command no --enable-module-command no'''
+    - name: rabbitmqScript
+      expression: |-
+        r'''set -eu
+        mkdir -p "$HOME"
+        echo '[].' >"$RABBITMQ_ENABLED_PLUGINS_FILE"
+        exec docker-entrypoint.sh rabbitmq-server'''
+    # The names the platform gives
+    # its own containers. An app's process container may take any other name; the app container is
+    # web or worker and comes first.
+    - name: platformContainerNames
+      expression: "['backup-check', 'restore', 'litestream', 'fetch', 'secrets', 'release', 'postgres', 'redis', 'rabbitmq', 'envoy']"
+    - name: kind
+      expression: request.kind.kind
+    - name: deleting
+      expression: request.operation == 'DELETE'
+    # The object as it will be (or, for DELETE, as it was).
+    - name: obj
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+    - name: labels
+      expression: "has(variables.obj.metadata.labels) ? variables.obj.metadata.labels : {}"
+    - name: annotations
+      expression: "has(variables.obj.metadata.annotations) ? variables.obj.metadata.annotations : {}"
+    - name: spec
+      expression: "has(variables.obj.spec) ? variables.obj.spec : {}"
+{{layout:admission-owner-variables}}    - name: isTwingate
+      expression: variables.kind in ['TwingateResource', 'TwingateResourceAccess']
+    # The app this object belongs to: the namespace's name for app objects.
+    - name: app
+      expression: "variables.kind == 'Namespace' ? variables.obj.metadata.name : request.namespace"
+{{layout:admission-owner-variables-per-app}}    # Namespaces no app may use: generator PLATFORM_NAMESPACES and prefixes, plus the manifest
+    # schema's reserved names.
+    - name: reservedNames
+      expression: >-
+        ['default', 'echo', 'platform', 'admin', 'api', 'auth', 'cert-manager',
+        'gatekeeper-system', 'kyverno', 'litestream', 'localhost', 'login', 'mail', 'postgres',
+        'registry', 'sso', 'static', 'static-base', 'status', 'system', 'whoami', 'whoami-debug', 'wpad', 'www']
+    # The schema's reserved endings too (-pr-<digits> is a preview's host, -pv<digit> a slot),
+    # with the slot range -pv1 to -pv5 as the one exception: a preview's namespace.
+    - name: appNameOk
+      expression: >-
+        size(variables.app) <= 20 &&
+        variables.app.matches('^[a-z][a-z0-9]*(-[a-z0-9]+)*$') &&
+        !variables.app.matches('^(kube-|gke-|gmp-|twingate|envoy|flux|offmenu)') &&
+        !(variables.app in variables.reservedNames) &&
+        !variables.app.matches('-pr-[0-9]+$') &&
+        (!variables.app.matches('-pv[0-9]$') || variables.app.matches('-pv[1-5]$'))
+    # A preview's namespace is a slot <parent>-pv<1-5>
+    # (by its name) or carries preview-of (by its annotation); [preview-namespace] makes the two the same thing.
+    # previewParent is the parent its annotation names, which [preview-namespace] pinned to the name's.
+    - name: previewOfKey
+      expression: "'{{annotationPrefix}}preview-of'"
+    - name: idleKey
+      expression: "'{{annotationPrefix}}idle-minutes'"
+    - name: previewNs
+      expression: >-
+        variables.kind == 'Namespace'
+        ? (variables.obj.metadata.name.matches('-pv[1-5]$') || variables.previewOfKey in variables.annotations)
+        : (request.namespace.matches('-pv[1-5]$') ||
+           (namespaceObject != null && has(namespaceObject.metadata.annotations) &&
+            variables.previewOfKey in namespaceObject.metadata.annotations))
+    - name: previewParent
+      expression: >-
+        namespaceObject != null && has(namespaceObject.metadata.annotations)
+        ? namespaceObject.metadata.annotations[?variables.previewOfKey].orValue('') : ''
+    - name: pod
+      expression: >-
+        variables.kind == 'Deployment' && !variables.deleting && has(object.spec.template.spec)
+        ? object.spec.template.spec : {}
+    - name: containers
+      expression: >-
+        variables.kind == 'Deployment' && !variables.deleting
+        ? object.spec.template.spec.containers +
+          (has(object.spec.template.spec.initContainers) ? object.spec.template.spec.initContainers : [])
+        : []
+    - name: initContainers
+      expression: >-
+        variables.kind == 'Deployment' && !variables.deleting && has(object.spec.template.spec.initContainers)
+        ? object.spec.template.spec.initContainers : []
+    - name: isStaticPod
+      expression: variables.initContainers.exists(c, c.name == 'fetch')
+    # The secrets fetcher's pod and the egress proxy's Deployment (checked whole by
+    # [tier1-secrets] and [tier1-proxy]).
+    - name: isSecretsPod
+      expression: variables.initContainers.exists(c, c.name == 'secrets')
+    - name: isProxyDeployment
+      expression: variables.kind == 'Deployment' && variables.obj.metadata.name == variables.proxyName
+    # A pod with at least one service sidecar (checked whole by [services]).
+    - name: isServicePod
+      expression: variables.initContainers.exists(c, c.name in variables.serviceNames)
+    # The platform reader's pod: its own ServiceAccount, no init container (so the gcp volume serves
+    # the app container alone), in an app that may have it.
+    - name: isReaderPod
+      expression: >-
+        variables.isReaderApp && size(variables.initContainers) == 0 &&
+        has(variables.pod.serviceAccountName) && variables.pod.serviceAccountName == variables.platformReader
+    - name: podAnnotations
+      expression: >-
+        variables.kind == 'Deployment' && !variables.deleting && has(object.spec.template.metadata) &&
+        has(object.spec.template.metadata.annotations) ? object.spec.template.metadata.annotations : {}
+{{provider:secrets:admission-proxy-ports}}
+  validations:
+    # ---- who owns what -----------------------------------------------------------------------
+{{layout:admission-owned-rules}}    - expression: >-
+        variables.isTwingate
+{{provider:identity:admission-access-namespace}}
+        : (variables.appNameOk && (variables.kind == 'Namespace' || variables.nsOwned))
+      messageExpression: >-
+        variables.isTwingate
+{{provider:identity:admission-access-namespace-message}}
+        : '[namespace] ' + variables.app + ' is not an app namespace owned by the Flux applier (platform or reserved name, invalid app name, or not created by Flux)'
+      reason: Forbidden
+
+    # ---- A preview's namespace -------------------------------------------------
+    # A slot namespace <parent>-pv<1-5> (parent of at most 16 characters) carries preview-of naming exactly that
+    # parent, no tier label and no Flux prune: disabled (removing the record deletes it); no other namespace says
+    # preview-of. So a tier 1 preview, or a preview kept after its record, cannot be applied.
+    - expression: >-
+        variables.deleting || variables.kind != 'Namespace' || (
+          variables.obj.metadata.name.matches('-pv[1-5]$')
+          ? (size(variables.obj.metadata.name) - 4 <= 16 &&
+             variables.annotations[?variables.previewOfKey].orValue('') ==
+               variables.obj.metadata.name.substring(0, size(variables.obj.metadata.name) - 4) &&
+             !('{{annotationPrefix}}tier' in variables.labels) &&
+             !('kustomize.toolkit.fluxcd.io/prune' in variables.annotations))
+          : !(variables.previewOfKey in variables.annotations))
+      message: "[preview-namespace] a preview's namespace <parent>-pv<1-5> (a parent of at most 16 characters) carries {{annotationPrefix}}preview-of: <parent>, no tier label and no kustomize.toolkit.fluxcd.io/prune; no other namespace carries preview-of"
+      reason: Invalid
+
+    # ---- Namespace: the baseline labels, exactly ---------------------------------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'Namespace' || (
+          variables.labels[?'app.kubernetes.io/part-of'].orValue('') == 'offmenu' &&
+          variables.labels[?'pod-security.kubernetes.io/enforce'].orValue('') == 'restricted' &&
+          variables.labels[?'pod-security.kubernetes.io/enforce-version'].orValue('') == 'v1.36' &&
+          variables.labels[?'pod-security.kubernetes.io/audit'].orValue('') == 'restricted' &&
+          variables.labels[?'pod-security.kubernetes.io/audit-version'].orValue('') == 'latest' &&
+          variables.labels[?'pod-security.kubernetes.io/warn'].orValue('') == 'restricted' &&
+          variables.labels[?'pod-security.kubernetes.io/warn-version'].orValue('') == 'latest' &&
+          variables.labels[?'{{annotationPrefix}}tier'].orValue('1') == '1')
+      message: "[namespace-labels] an app namespace must carry the baseline labels (part-of offmenu, Pod Security restricted, enforce-version v1.36); the tier label, if any, is 1"
+      reason: Invalid
+
+    # ---- baseline objects: names, and the parts that matter ----------------------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'ServiceAccount' ||
+        ((object.metadata.name in ['default', 'fetcher'] || (object.metadata.name == 'litestream' && !variables.previewNs) ||
+          (variables.isReaderApp && object.metadata.name == variables.platformReader) ||
+          (variables.tier1Ns && object.metadata.name == 'secrets')) &&
+         !has(object.secrets) && !has(object.imagePullSecrets) &&
+         has(object.automountServiceAccountToken) && object.automountServiceAccountToken == false)
+      message: "[baseline] the only ServiceAccounts are `default`, `litestream` (never in a preview's namespace), `fetcher`, in namespace portal only `platform-reader` and in a tier 1 namespace only `secrets`, with automountServiceAccountToken: false and no secrets"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'ResourceQuota' || (
+          object.metadata.name == 'baseline' && has(object.spec.hard) &&
+          object.spec.hard[?'services.loadbalancers'].orValue('') == '0' &&
+          object.spec.hard[?'services.nodeports'].orValue('') == '0' &&
+          ['requests.cpu', 'requests.memory', 'limits.cpu', 'limits.memory', 'pods'].all(k, k in object.spec.hard))
+      message: "[baseline] the only ResourceQuota is `baseline`, with no load balancers, no node ports and CPU, memory and pod limits"
+      reason: Invalid
+    - expression: variables.deleting || variables.kind != 'LimitRange' || object.metadata.name == 'baseline'
+      message: "[baseline] the only LimitRange is `baseline`"
+      reason: Invalid
+    # allow-dns-egress opens port 53 in kube-system (kube-dns, NodeLocal DNSCache) or, with the
+    # generator's dnsForwarder on, in offmenu-dns only.
+    - expression: >-
+        variables.deleting || variables.kind != 'NetworkPolicy' || (
+          size(variables.spec.podSelector) == 0 && !(variables.tier1Ns && object.metadata.name == 'allow-public-egress') && (
+          (object.metadata.name == 'default-deny' &&
+            variables.spec.policyTypes.exists(t, t == 'Ingress') && variables.spec.policyTypes.exists(t, t == 'Egress') &&
+            !has(object.spec.ingress) && !has(object.spec.egress)) ||
+          (object.metadata.name == 'allow-dns-egress' && variables.spec.policyTypes == ['Egress'] &&
+            !has(object.spec.ingress) && has(object.spec.egress) &&
+            object.spec.egress.all(r, has(r.ports) && r.ports.all(p, has(p.port) && p.port == 53) &&
+              has(r.to) && r.to.all(t, !has(t.ipBlock) && has(t.namespaceSelector) &&
+                (t.namespaceSelector == {'matchLabels': {'kubernetes.io/metadata.name': 'kube-system'}} ||
+                 t.namespaceSelector == {'matchLabels': {'kubernetes.io/metadata.name': 'offmenu-dns'}})))) ||
+          (object.metadata.name == 'allow-public-egress' && variables.spec.policyTypes == ['Egress'] &&
+            !has(object.spec.ingress) && has(object.spec.egress) &&
+            object.spec.egress.all(r, !has(r.ports) && has(r.to) && r.to.all(t,
+              has(t.ipBlock) && t.ipBlock.cidr == '0.0.0.0/0' && has(t.ipBlock.except) &&
+              ['10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16']
+                .all(c, c in t.ipBlock.except)))) ||
+          (object.metadata.name == 'allow-ingress-from-envoy' && variables.spec.policyTypes == ['Ingress'] &&
+            !has(object.spec.egress) && has(object.spec.ingress) &&
+            object.spec.ingress.all(r, has(r.from) && r.from.all(f, !has(f.ipBlock) && has(f.namespaceSelector) &&
+              f.namespaceSelector == {'matchLabels': {'kubernetes.io/metadata.name': 'envoy-gateway-system'}})))) ||
+          (variables.tier1Ns && (
+            (object.metadata.name == 'allow-egress-proxy' &&
+              variables.spec.podSelector == {'matchLabels': {'app.kubernetes.io/name': request.namespace}} &&
+              variables.spec.policyTypes == ['Egress'] && !has(object.spec.ingress) && has(object.spec.egress) &&
+              size(object.spec.egress) == 1 && variables.proxyPortsOk &&
+              object.spec.egress.all(r, has(r.to) && size(r.to) == 1 && r.to.all(x, x.all(k, k == 'podSelector') &&
+                x.podSelector == {'matchLabels': {'app.kubernetes.io/name': 'offmenu-egress-proxy'}}))) ||
+            (object.metadata.name == 'egress-proxy-ingress' &&
+              variables.spec.podSelector == {'matchLabels': {'app.kubernetes.io/name': 'offmenu-egress-proxy'}} &&
+              variables.spec.policyTypes == ['Ingress'] && !has(object.spec.egress) && has(object.spec.ingress) &&
+              size(object.spec.ingress) == 1 && variables.proxyPortsOk &&
+              object.spec.ingress.all(r, has(r.from) && size(r.from) == 1 && r.from.all(x, x.all(k, k == 'podSelector') &&
+                x.podSelector == {'matchLabels': {'app.kubernetes.io/name': request.namespace}}))) ||
+            (object.metadata.name == 'egress-proxy-public' &&
+              variables.spec.podSelector == {'matchLabels': {'app.kubernetes.io/name': 'offmenu-egress-proxy'}} &&
+              variables.spec.policyTypes == ['Egress'] && !has(object.spec.ingress) && has(object.spec.egress) &&
+              object.spec.egress.all(r, has(r.ports) && size(r.ports) == 1 &&
+                r.ports.all(p, (!has(p.protocol) || p.protocol == 'TCP') && has(p.port) && p.port == 443 && !has(p.endPort)) &&
+                has(r.to) && r.to.all(x, has(x.ipBlock) && x.all(k, k == 'ipBlock') && x.ipBlock.cidr == '0.0.0.0/0' &&
+                  has(x.ipBlock.except) && variables.publicExcept.all(c, c in x.ipBlock.except)))))){{local:admission-storage-egress-rule}})
+      message: "[baseline] NetworkPolicies are only the four baseline ones (default-deny, allow-dns-egress, allow-public-egress, allow-ingress-from-envoy), each in its baseline shape, and in a tier 1 namespace no allow-public-egress but the egress proxy's three (allow-egress-proxy, egress-proxy-ingress, egress-proxy-public) in their fixed shape{{local:admission-storage-egress-message}}"
+      reason: Invalid
+
+    # ---- Service: ClusterIP, nothing external -------------------------------------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'Service' || (
+          has(object.spec.type) && object.spec.type == 'ClusterIP' &&
+          !has(object.spec.externalIPs) && !has(object.spec.externalName) && !has(object.spec.loadBalancerIP) &&
+          (!has(object.spec.ports) || object.spec.ports.all(p, !has(p.nodePort))))
+      message: "[service] Services are ClusterIP only, with no external IPs or names"
+      reason: Invalid
+
+    # ---- HTTPRoute: <namespace>.{{domain}} on the platform Gateway, token stripped, scheme set --
+    # In a preview's namespace the one hostname is <parent>-pr-<n>.{{domain}}, n 1 to 999999,
+    # the parent read from the namespace's preview-of (equal to its name's, [preview-namespace]).
+    - expression: >-
+        variables.deleting || variables.kind != 'HTTPRoute' ||
+        (has(object.spec.hostnames) && (variables.previewNs
+          ? (size(object.spec.hostnames) == 1 &&
+             variables.previewParent.matches('^[a-z][a-z0-9]*(-[a-z0-9]+)*$') &&
+             variables.previewParent == request.namespace.substring(0, size(request.namespace) - 4) &&
+             object.spec.hostnames[0].matches('^' + variables.previewParent + '-pr-[1-9][0-9]{0,5}\\.' + variables.domain.replace('.', '\\.') + '$'))
+          : object.spec.hostnames == [request.namespace + '.' + variables.domain]))
+      messageExpression: >-
+        variables.previewNs
+        ? '[route-hostname] the only hostname allowed in a preview namespace is ' + variables.previewParent + '-pr-<n>.' + variables.domain
+        : '[route-hostname] the only hostname allowed is ' + request.namespace + '.' + variables.domain
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'HTTPRoute' || (
+          has(object.spec.parentRefs) && size(object.spec.parentRefs) == 1 &&
+          object.spec.parentRefs.all(p,
+            p.group == 'gateway.networking.k8s.io' && p.kind == 'Gateway' && p.name == '{{gatewayParentRef.name}}' &&
+            has(p.namespace) && p.namespace == '{{gatewayParentRef.namespace}}' &&
+            has(p.sectionName) && p.sectionName == '{{gatewayParentRef.sectionName}}' && !has(p.port)))
+      message: "[route-parent] the only parentRef allowed is Gateway {{gatewayParentRef.namespace}}/{{gatewayParentRef.name}}, section {{gatewayParentRef.sectionName}}"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'HTTPRoute' || (
+          has(object.spec.rules) && object.spec.rules.all(r,
+            has(r.filters) && size(r.filters) == 1 &&
+            r.filters.all(f, f.type == 'RequestHeaderModifier' && has(f.requestHeaderModifier) &&
+              has(f.requestHeaderModifier.remove) && f.requestHeaderModifier.remove == ['{{jwt.tokenHeader}}'] &&
+              !has(f.requestHeaderModifier.add) &&
+              has(f.requestHeaderModifier.set) && size(f.requestHeaderModifier.set) == 1 &&
+              f.requestHeaderModifier.set[0].name == variables.forwardedProto &&
+              f.requestHeaderModifier.set[0].value == '{{forwardedProto}}') &&
+            (!has(r.backendRefs) || r.backendRefs.all(b,
+              b.kind == 'Service' && b.group == '' && (!has(b.namespace) || b.namespace == request.namespace)))))
+      message: "[route-rules] every rule has one filter, a RequestHeaderModifier that removes {{jwt.tokenHeader}}, sets X-Forwarded-Proto: {{forwardedProto}} and changes no other header, and sends only to Services in its own namespace"
+      reason: Invalid
+
+    # ---- SecurityPolicy: the platform's JWT provider on the app's own route ------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'SecurityPolicy' || (
+          variables.spec.all(k, k in ['targetRefs', 'jwt', 'authorization']) &&
+          has(object.spec.targetRefs) && size(object.spec.targetRefs) == 1 &&
+          object.spec.targetRefs.all(t, t.group == 'gateway.networking.k8s.io' && t.kind == 'HTTPRoute' &&
+            t.name == request.namespace && !has(t.sectionName)))
+      messageExpression: "'[policy-target] a SecurityPolicy targets only HTTPRoute ' + request.namespace + ' and sets only targetRefs, jwt and authorization'"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'SecurityPolicy' || (
+          has(object.spec.jwt) && has(object.spec.jwt.providers) && size(object.spec.jwt.providers) == 1 &&
+          !(has(object.spec.jwt.optional) && object.spec.jwt.optional) &&
+          object.spec.jwt.providers.all(p,
+            p.name == '{{jwt.provider}}' && p.issuer == '{{jwt.issuer}}' && p.audiences == ['{{jwt.audience}}'] &&
+            has(p.remoteJWKS) && p.remoteJWKS.uri == '{{jwt.jwksUri}}' &&
+            !has(p.remoteJWKS.backendRefs) && !has(p.localJWKS) &&
+            has(p.extractFrom) && has(p.extractFrom.headers) && size(p.extractFrom.headers) == 1 &&
+            p.extractFrom.headers[0].name == '{{jwt.tokenHeader}}' && !has(p.extractFrom.headers[0].valuePrefix) &&
+            !has(p.extractFrom.cookies) && !has(p.extractFrom.params) &&
+            has(p.claimToHeaders) && size(p.claimToHeaders) >= 1 && size(p.claimToHeaders) <= 3 &&
+            p.claimToHeaders[0].header == 'X-User' && p.claimToHeaders[0].claim == '{{render.claimUsername}}' &&
+            (size(p.claimToHeaders) == 1 ||
+              (size(p.claimToHeaders) == 2 &&
+                ((p.claimToHeaders[1].header == variables.idHeader && p.claimToHeaders[1].claim == '{{render.claimId}}') ||
+                 (p.claimToHeaders[1].header == variables.groupsHeader && p.claimToHeaders[1].claim == '{{render.claimGroups}}'))) ||
+              (size(p.claimToHeaders) == 3 &&
+                p.claimToHeaders[1].header == variables.idHeader && p.claimToHeaders[1].claim == '{{render.claimId}}' &&
+                p.claimToHeaders[2].header == variables.groupsHeader && p.claimToHeaders[2].claim == '{{render.claimGroups}}'))))
+      message: "[policy-jwt] the only JWT provider is the platform's: {{jwt.provider}}, issuer {{jwt.issuer}}, audience {{jwt.audience}}, the tenant's key set, token from {{jwt.tokenHeader}}, {{render.claimUsername}} to X-User, optionally then {{render.claimId}} to X-User-Id, optionally then {{render.claimGroups}} to X-User-Groups, not optional"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'SecurityPolicy' || !has(object.spec.authorization) || (
+          has(object.spec.authorization.defaultAction) && object.spec.authorization.defaultAction == 'Deny' &&
+          (!has(object.spec.authorization.rules) || object.spec.authorization.rules.all(r,
+            r.action == 'Allow' && r.principal.all(k, k == 'jwt') &&
+            has(r.principal.jwt) && r.principal.jwt.provider == '{{jwt.provider}}' &&
+            !has(r.operation))))
+      message: "[policy-authz] authorization is default Deny with Allow rules on the platform token's claims only"
+      reason: Invalid
+
+    # ---- BackendTrafficPolicy, only the waking page of a sleeping app ------------------
+    # Also the archived page of an archived app: the same shape, Cache-Control only (no
+    # Retry-After: nothing comes up by itself), its own fixed body.
+    # Exactly the generator's wakePolicy(): on the app's own route, only Envoy's own 503 (source
+    # Local, so never the app's responses and never 401 or 403), replaced by the platform's fixed
+    # page with Retry-After. Nothing else a BackendTrafficPolicy can do (timeouts, retries, rate
+    # limits, load balancing, redirects, other bodies) is allowed.
+    - expression: >-
+        variables.deleting || variables.kind != 'BackendTrafficPolicy' || (
+          variables.spec.all(k, k in ['targetRefs', 'responseOverride']) &&
+          object.metadata.name == request.namespace &&
+          has(object.spec.targetRefs) && size(object.spec.targetRefs) == 1 &&
+          object.spec.targetRefs.all(t, t.group == 'gateway.networking.k8s.io' && t.kind == 'HTTPRoute' &&
+            t.name == request.namespace && !has(t.sectionName)) &&
+          has(object.spec.responseOverride) && size(object.spec.responseOverride) == 1 &&
+          object.spec.responseOverride.all(o,
+            o.all(k, k in ['match', 'source', 'response']) &&
+            has(o.source) && o.source == 'Local' &&
+            o.match.all(k, k == 'statusCodes') && size(o.match.statusCodes) == 1 &&
+            o.match.statusCodes.all(c, c.all(f, f in ['type', 'value']) && c.type == 'Value' && c.value == 503) &&
+            has(o.response) && o.response.all(k, k in ['statusCode', 'contentType', 'header', 'body']) &&
+            o.response.statusCode == 503 && o.response.contentType == 'text/html; charset=utf-8' &&
+            o.response.header.all(k, k == 'set') &&
+            o.response.body.all(k, k in ['type', 'inline']) && o.response.body.type == 'Inline' &&
+            ((o.response.header.set == [{'name': 'Retry-After', 'value': '5'}, {'name': 'Cache-Control', 'value': 'no-store'}] &&
+              o.response.body.inline == variables.wakePage) ||
+             (o.response.header.set == [{'name': 'Cache-Control', 'value': 'no-store'}] &&
+              o.response.body.inline == variables.archivedPage))))
+      messageExpression: "'[wake-page] the only BackendTrafficPolicy is ' + request.namespace + ': the platform waking page (or the archived page) on HTTPRoute ' + request.namespace + ' for Envoy-made 503 replies, nothing else'"
+      reason: Invalid
+
+    # ---- Deployment: the app's own image by digest, a locked-down pod -------------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' ||
+        variables.containers.all(c, has(c.image) && (c.name in variables.litestreamContainers
+          ? c.image == variables.litestreamImage
+          : c.name in ['fetch', 'secrets'] ? c.image == variables.staticImage
+          : c.name == 'postgres' ? c.image in variables.postgresImages
+          : c.name == 'redis' ? c.image in variables.redisImages
+          : c.name == 'rabbitmq' ? c.image in variables.rabbitmqImages
+          : variables.isProxyDeployment ? c.image == variables.proxyImage
+          : (c.image.matches('^' + variables.registry.replace('.', '\\.') + '/' + request.namespace + '@sha256:[0-9a-f]{64}$') ||
+             (variables.isStaticPod && c.name == 'web' && c.image == variables.staticImage))))
+      messageExpression: >-
+        '[image] every app image must be ' + variables.registry + '/' + request.namespace +
+        '@sha256:<64 hex>; the Litestream containers (' + variables.litestreamContainers.join(', ') + ') run exactly ' + variables.litestreamImage +
+        '; the fetch sidecar, and web beside it, and the secrets fetcher run exactly ' + variables.staticImage +
+        '; the egress proxy runs exactly ' + variables.proxyImage + '; the postgres, redis and rabbitmq sidecars run a catalog image (manifest/services.json)'
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || (
+          ['hostNetwork', 'hostPID', 'hostIPC', 'hostUsers', 'shareProcessNamespace', 'nodeName'].all(k, !(k in variables.pod)) &&
+          (!has(variables.pod.serviceAccountName) || variables.pod.serviceAccountName in ['default', 'litestream', 'fetcher'] ||
+            variables.isReaderPod || (variables.isSecretsPod && variables.pod.serviceAccountName == 'secrets')) &&
+          has(variables.pod.automountServiceAccountToken) && variables.pod.automountServiceAccountToken == false &&
+          has(variables.pod.securityContext) && has(variables.pod.securityContext.runAsNonRoot) &&
+          variables.pod.securityContext.runAsNonRoot == true &&
+          has(variables.pod.securityContext.runAsUser) && variables.pod.securityContext.runAsUser > 0 &&
+          has(variables.pod.securityContext.seccompProfile) &&
+          variables.pod.securityContext.seccompProfile.type == 'RuntimeDefault' &&
+          (!has(variables.pod.volumes) || variables.pod.volumes.all(v,
+            (v.all(k, k in ['name', 'emptyDir', 'persistentVolumeClaim', 'projected'{{provider:secrets:admission-volume-type?}}]) ||
+             (variables.isProxyDeployment && v.all(k, k in ['name', 'downwardAPI']))) && size(v) == 2)))
+      message: "[pod] no host namespaces, no node pinning, default, litestream or fetcher ServiceAccount (platform-reader only in namespace portal, with no init container; secrets only beside the secrets fetcher) with no automounted token, non-root, RuntimeDefault seccomp, only emptyDir, PVC and the {{provider:storage:credential-volume}} projected volume{{provider:secrets:admission-volume-type-message?}} (and the egress proxy's downwardAPI config)"
+      reason: Invalid
+
+{{provider:storage:admission-pod-credential}}{{provider:storage:admission-litestream-env?}}
+
+    # ---- the fetch sidecar of a static app (platform/static-base/offmenu-fetch) ---
+    # Pinned whole: the platform image, the fixed command, its own namespace's folder in the static
+    # bucket, no environment, the only init container, and the fetcher ServiceAccount is used only
+    # by such a pod. In a preview's namespace the last argument pins the site
+    # digest (sha256:<64 hex>), so the preview serves its record's upload and no other. Its Google
+    # grant is read on gs://<staticBucket>/<namespace>/ only (Terraform).
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || (
+          (variables.isStaticPod == (has(variables.pod.serviceAccountName) && variables.pod.serviceAccountName == 'fetcher')) &&
+          (!variables.isStaticPod || (
+            size(variables.initContainers) == 1 &&
+            variables.initContainers.all(c,
+              c.name == 'fetch' && c.image == variables.staticImage &&
+              has(c.command) && c.command == ['/usr/local/bin/offmenu-fetch'] &&
+              has(c.args) && size(c.args) > 0 && (variables.previewNs
+                ? (c.args[size(c.args) - 1].matches('^sha256:[0-9a-f]{64}$') &&
+                   c.args == [variables.staticBucket, request.namespace{{provider:storage:admission-static-args?}}] + [c.args[size(c.args) - 1]])
+                : c.args == [variables.staticBucket, request.namespace{{provider:storage:admission-static-args?}}]) &&
+              {{provider:storage:admission-static-env}} && !has(c.envFrom) &&
+              has(c.restartPolicy) && c.restartPolicy == 'Always'))))
+      messageExpression: >-
+        '[static] the fetch sidecar runs exactly ' + variables.staticImage + ' /usr/local/bin/offmenu-fetch ' +
+        variables.staticBucket + ' ' + request.namespace{{provider:storage:admission-static-args-message?}} +
+        (variables.previewNs ? ' sha256:<the site its record names>' : '') + ', {{provider:storage:admission-static-env-message}}, as the only init container, and only it runs as the fetcher ServiceAccount'
+      reason: Invalid
+
+{{provider:secrets:admission-rules}}
+
+    # ---- The service sidecars --
+    # Each pinned: a catalog image, the platform's script byte for byte, a native sidecar, the fixed
+    # environment (Postgres's data directory named by the image's major), only the claim `data` at
+    # /var/lib/offmenu and its own scratch volumes, an exec startup probe. Each listens on 127.0.0.1
+    # only (the scripts and the environment say so), so nothing outside the pod reaches it whatever
+    # the NetworkPolicies allow. In such a pod: each service at most once, after any secrets
+    # fetcher, never beside Litestream or the static fetcher, and the app containers never mount
+    # the services' volume.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || !variables.isServicePod || (
+          variables.serviceNames.all(n, size(variables.initContainers.filter(c, c.name == n)) <= 1) &&
+          !variables.initContainers.exists(c, c.name in variables.litestreamContainers || c.name == 'fetch') &&
+          object.spec.template.spec.containers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m, m.name != 'data')) &&
+          variables.initContainers.all(c, !(c.name in variables.serviceNames) || (
+            has(c.restartPolicy) && c.restartPolicy == 'Always' && !has(c.envFrom) && !has(c.ports) &&
+            !has(c.readinessProbe) && !has(c.livenessProbe) && !has(c.lifecycle) && !has(c.workingDir) &&
+            has(c.startupProbe) && has(c.startupProbe.exec) && !has(c.startupProbe.httpGet) && !has(c.startupProbe.tcpSocket) && !has(c.startupProbe.grpc) &&
+            has(c.volumeMounts) && c.volumeMounts.all(m, m.all(k, k in ['name', 'mountPath'])) &&
+            (c.name == 'postgres'
+              ? c.image in variables.postgresImages &&
+                c.command == ['/bin/sh', '-c', variables.postgresScript, 'offmenu-postgres'] &&
+                has(c.args) && c.args == [variables.postgresImages[c.image]] &&
+                has(c.env) && c.env == [
+                  {'name': 'PGDATA', 'value': '/var/lib/offmenu/postgres/' + variables.postgresImages[c.image]},
+                  {'name': 'POSTGRES_USER', 'value': 'app'}, {'name': 'POSTGRES_DB', 'value': 'app'},
+                  {'name': 'POSTGRES_HOST_AUTH_METHOD', 'value': 'trust'}] &&
+                c.volumeMounts == [{'name': 'data', 'mountPath': '/var/lib/offmenu'},
+                  {'name': 'postgres-run', 'mountPath': '/var/run/postgresql'}, {'name': 'postgres-tmp', 'mountPath': '/tmp'}]
+              : c.name == 'redis'
+              ? c.image in variables.redisImages &&
+                c.command == ['/bin/sh', '-c', variables.redisScript, 'offmenu-redis'] &&
+                !has(c.args) && !has(c.env) &&
+                c.volumeMounts == [{'name': 'data', 'mountPath': '/var/lib/offmenu'}]
+              : c.image in variables.rabbitmqImages &&
+                c.command == ['/bin/sh', '-c', variables.rabbitmqScript, 'offmenu-rabbitmq'] &&
+                !has(c.args) && has(c.env) && c.env == [
+                  {'name': 'HOME', 'value': '/var/lib/offmenu/rabbitmq'},
+                  {'name': 'RABBITMQ_MNESIA_BASE', 'value': '/var/lib/offmenu/rabbitmq/mnesia'},
+                  {'name': 'RABBITMQ_ENABLED_PLUGINS_FILE', 'value': '/var/lib/offmenu/rabbitmq/enabled_plugins'},
+                  {'name': 'RABBITMQ_NODENAME', 'value': 'rabbit@localhost'},
+                  {'name': 'RABBITMQ_LOGS', 'value': '-'},
+                  {'name': 'RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS', 'value': '-rabbit tcp_listeners [{"127.0.0.1",5672}] -rabbit loopback_users [<<"guest">>] -kernel inet_dist_use_interface {127,0,0,1}'},
+                  {'name': 'ERL_EPMD_ADDRESS', 'value': '127.0.0.1'},
+                  {'name': 'ERL_CRASH_DUMP', 'value': '/tmp/erl_crash.dump'}] &&
+                c.volumeMounts == [{'name': 'data', 'mountPath': '/var/lib/offmenu'}, {'name': 'rabbitmq-tmp', 'mountPath': '/tmp'}]))))
+      message: "[services] the postgres, redis and rabbitmq sidecars are exactly the platform's: a catalog image, the platform's script, a native sidecar with an exec startup probe, the fixed environment and mounts (only the claim data and their own scratch volumes), each at most once, never beside Litestream or the static fetcher; the app containers do not mount data"
+      reason: Invalid
+
+    # ---- The app's release step ------
+    # One init container `release`, last of all, run once (not a sidecar), in the app's own image
+    # ([image] checks it like any app container; [litestream] keeps Google credentials and GOOGLE_*
+    # variables out of it). Never beside Litestream or the static fetcher, never mounting the
+    # services' volume, and the secrets only read-only.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || !variables.initContainers.exists(c, c.name == 'release') || (
+          size(variables.initContainers.filter(c, c.name == 'release')) == 1 &&
+          variables.initContainers[size(variables.initContainers) - 1].name == 'release' &&
+          !variables.initContainers.exists(c, c.name in variables.litestreamContainers || c.name == 'fetch') &&
+          variables.initContainers.all(c, c.name != 'release' || (
+            !has(c.restartPolicy) && !has(c.ports) && !has(c.envFrom) &&
+            (!has(c.volumeMounts) || c.volumeMounts.all(m, m.name != 'data' && m.name != 'gcp' &&
+              (m.name != 'secrets' || (m.mountPath == '/var/run/offmenu/secrets' && has(m.readOnly) && m.readOnly == true)))))))
+      message: "[release] the release step is one init container `release`, the last, run once, in the app's image, never beside Litestream or the static fetcher, mounting neither the services' volume nor the Google credentials, and the secrets only read-only"
+      reason: Invalid
+
+    # ---- The egress proxy of a tier 1 app (generator egressProxyDeployment) -----------
+    # Pinned whole except the Envoy configuration (the annotation), which only the manifest
+    # decides and the generator checks: whatever it says, the proxy's NetworkPolicies let it reach
+    # public TCP 443 only, never a private range, the metadata server or another namespace. No pod
+    # but the proxy may carry the proxy's label, which is what those policies select.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || (
+          (variables.isProxyDeployment ==
+            (has(object.spec.template.metadata) && has(object.spec.template.metadata.labels) &&
+             object.spec.template.metadata.labels[?'app.kubernetes.io/name'].orValue('') == variables.proxyName)) &&
+          (!variables.isProxyDeployment || (
+            variables.tier1Ns &&
+            object.spec.template.metadata.labels == {'app.kubernetes.io/name': variables.proxyName, 'app.kubernetes.io/part-of': 'offmenu'} &&
+            object.spec.selector == {'matchLabels': {'app.kubernetes.io/name': variables.proxyName}} &&
+            variables.podAnnotations.all(k, k == variables.proxyConfigAnnotation) &&
+            size(variables.podAnnotations[?variables.proxyConfigAnnotation].orValue('')) <= 131072 &&
+            (!has(variables.pod.serviceAccountName) || variables.pod.serviceAccountName == 'default') &&
+            !has(variables.pod.initContainers) &&
+            size(variables.pod.containers) == 1 &&
+            variables.pod.containers.all(c,
+              c.name == 'envoy' && c.image == variables.proxyImage &&
+              has(c.command) && c.command == ['/usr/local/bin/envoy'] &&
+              has(c.args) && c.args == ['--config-path', '/etc/offmenu-egress/envoy.json', '--disable-hot-restart', '--log-level', 'warning'] &&
+              !has(c.env) && !has(c.envFrom) &&
+              has(c.volumeMounts) && size(c.volumeMounts) == 1 &&
+              c.volumeMounts.all(m, m.all(k, k in ['name', 'mountPath', 'readOnly']) && m.name == 'config' &&
+                m.mountPath == '/etc/offmenu-egress' && has(m.readOnly) && m.readOnly == true)) &&
+            has(variables.pod.volumes) && size(variables.pod.volumes) == 1 &&
+            variables.pod.volumes.all(v, v.name == 'config' && has(v.downwardAPI) &&
+              v.downwardAPI.all(k, k in ['items', 'defaultMode']) &&
+              size(v.downwardAPI.items) == 1 &&
+              v.downwardAPI.items.all(i, i.all(k, k in ['path', 'fieldRef']) && i.path == 'envoy.json' &&
+                i.fieldRef.fieldPath == "metadata.annotations['{{annotationPrefix}}egress-proxy-config']")))))
+      message: "[tier1-proxy] the egress proxy is Deployment offmenu-egress-proxy in a tier 1 namespace only: exactly the platform's Envoy image, command and arguments, no environment, no identity, its configuration only from its own annotation; no other pod carries its label"
+      reason: Invalid
+    # ---- A preview's pod ----------
+    # No Litestream, no identity but the static fetcher's, the gcp volume only beside the fetcher; the Deployment
+    # carries asleep-since and idle-minutes "60", so the sleep controller puts it to sleep after an idle hour.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || !variables.previewNs || (
+          !variables.initContainers.exists(c, c.name in variables.litestreamContainers) &&
+          (!has(variables.pod.serviceAccountName) || variables.pod.serviceAccountName in ['default', 'fetcher']) &&
+          (variables.isStaticPod || !has(variables.pod.volumes) || !variables.pod.volumes.exists(v, has(v.projected))) &&
+          variables.annotations[?variables.idleKey].orValue('') == '60' &&
+          '{{annotationPrefix}}asleep-since' in variables.annotations)
+      message: "[preview-pod] in a preview's namespace a pod has no Litestream container, runs as default or fetcher only, has the {{provider:storage:credential-volume}} volume only beside the static fetcher, and its Deployment carries {{annotationPrefix}}asleep-since and {{annotationPrefix}}idle-minutes: \"60\""
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || variables.previewNs || !(variables.idleKey in variables.annotations)
+      message: "[idle-minutes] only a Deployment in a preview's namespace carries {{annotationPrefix}}idle-minutes"
+      reason: Invalid
+    # Elsewhere an app container that mounts the claim data at /data (a sqlite pod) keeps the three Litestream
+    # containers beside it: a real app can never lose its backup the way a preview has none.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || variables.previewNs ||
+        !object.spec.template.spec.containers.exists(c, has(c.volumeMounts) && c.volumeMounts.exists(m, m.name == 'data' && m.mountPath == '/data')) ||
+        variables.litestreamContainers.all(n, variables.initContainers.exists(c, c.name == n))
+      message: "[sqlite-backup] outside a preview's namespace, a pod whose app container mounts data at /data has the three Litestream containers (backup-check, restore, litestream) beside it"
+      reason: Invalid
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' ||
+        variables.containers.all(c,
+          has(c.securityContext) &&
+          !(has(c.securityContext.privileged) && c.securityContext.privileged) &&
+          has(c.securityContext.allowPrivilegeEscalation) && c.securityContext.allowPrivilegeEscalation == false &&
+          has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem == true &&
+          has(c.securityContext.capabilities) && c.securityContext.capabilities == {'drop': ['ALL']} &&
+          (!has(c.ports) || c.ports.all(p, !has(p.hostPort) && !has(p.hostIP))) &&
+          has(c.resources) && has(c.resources.requests) && has(c.resources.limits))
+      message: "[container] containers are unprivileged with no escalation, a read-only root filesystem, all capabilities dropped, no host ports, and requests and limits"
+      reason: Invalid
+
+    # ---- No Secret reaches a pod but the kubernetes provider's one volume ------------
+    # For every secrets provider: no container takes a
+    # value from a Secret or a ConfigMap (envFrom, env valueFrom), no projected volume holds a Secret, and no pod names
+    # a pull credential (pulls are the nodes' job). checkInvariants says the same.
+    - expression: >-
+        variables.deleting || variables.kind != 'Deployment' || (
+          !has(variables.pod.imagePullSecrets) &&
+          variables.containers.all(c, !has(c.envFrom) && (!has(c.env) || c.env.all(e, !has(e.valueFrom)))) &&
+          (!has(variables.pod.volumes) || variables.pod.volumes.all(v, !has(v.projected) || !has(v.projected.sources) ||
+            v.projected.sources.all(s, !has(s.secret)))))
+      message: "[secret-refs] no container takes envFrom or an env valueFrom, no projected volume holds a Secret, and no pod names imagePullSecrets"
+      reason: Invalid
+
+    # ---- A preview's claim starts empty and is never snapshotted -------------------
+    - expression: >-
+        variables.deleting || variables.kind != 'PersistentVolumeClaim' || !variables.previewNs || (
+          !('{{snapshots.backupLabel.key}}' in variables.labels) &&
+          !has(object.spec.dataSource) && !has(object.spec.dataSourceRef))
+      message: "[preview-volume] in a preview's namespace a claim has no {{snapshots.backupLabel.key}} label and no data source: it starts empty and is never snapshotted"
+      reason: Invalid
+
+    # ---- PersistentVolumeClaim ---------------------------------------------------------------
+    # A claim restored from an archive snapshot (reaper/act.ts --restore creates `data`
+    # with a VolumeSnapshot data source and Flux's labels) may be re-applied, unchanged: the applier
+    # never creates a claim with a data source and never changes one.
+    - expression: >-
+        variables.deleting || variables.kind != 'PersistentVolumeClaim' || (
+          object.metadata.name == 'data' && !has(object.spec.selector) &&
+          ((!has(object.spec.dataSource) && !has(object.spec.dataSourceRef)) ||
+            (request.operation == 'UPDATE' && oldObject != null &&
+              has(object.spec.dataSource) && has(oldObject.spec.dataSource) &&
+              object.spec.dataSource == oldObject.spec.dataSource &&
+              object.spec.dataSource.kind == 'VolumeSnapshot' &&
+              has(object.spec.dataSource.apiGroup) && object.spec.dataSource.apiGroup == 'snapshot.storage.k8s.io' &&
+              (!has(object.spec.dataSourceRef) ||
+                (has(oldObject.spec.dataSourceRef) && object.spec.dataSourceRef == oldObject.spec.dataSourceRef)))) &&
+          (!has(object.spec.volumeName) ||
+            (oldObject != null && has(oldObject.spec.volumeName) &&
+              oldObject.spec.volumeName == object.spec.volumeName)))
+      message: "[volume] the only claim is `data`, freshly provisioned (no dataSource or selector; volumeName only as already bound), or a claim restored from an archive VolumeSnapshot re-applied unchanged"
+      reason: Invalid
+
+{{provider:identity:admission-access-objects}}
+{{layout:admission-index}}

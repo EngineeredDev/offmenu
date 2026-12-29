@@ -1,0 +1,5 @@
+            - name: OFFMENU_GCP_TOKEN_FILE
+              value: /var/run/offmenu/gcp/token
+            # The audience verified live for Litestream.
+            - name: OFFMENU_STS_AUDIENCE
+              value: identitynamespace:{{sqlite.workloadPool}}:{{sqlite.workloadIdentityProvider}}
