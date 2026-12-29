@@ -4,7 +4,7 @@
 //   mise exec -- npx vitest run cli/preview-workflow.test.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -221,7 +221,7 @@ test("the download names offmenu-site into a folder outside the workspace, after
   const check = list[at - 1];
   assert.match(check.run, /actions\/runs\/\$GITHUB_RUN_ID\/artifacts/);
   assert.match(check.run, /\.total_count == 1 and \(\.artifacts \| length\) == 1 and \.artifacts\[0\]\.name == "offmenu-site"/);
-  assert.match(list[at + 1].run, /-mindepth 1 \| wc -l\)" -eq 1 \] && \[ -f "\$dir\/site\.tar\.gz" \] && \[ ! -L/);
+  assert.match(list[at + 1].run, /exactly one regular file, site\.tar\.gz/);
   // The sign-in comes after every check of the artifact, with no credentials file.
   const auth = list.findIndex((s: Json) => s.uses === PREVIEW_ACTIONS.auth);
   assert.ok(auth > at + 1);
@@ -230,6 +230,39 @@ test("the download names offmenu-site into a folder outside the workspace, after
 
 // ---------------------------------------------------------------------------------------------
 // The scripts, run.
+
+test("upload, the artifact's content: one regular file named site.tar.gz, or the job stops", () => {
+  const list = steps("upload");
+  const { run } = list[list.findIndex((s: Json) => s.uses === PREVIEW_ACTIONS.downloadArtifact) + 1];
+  const refusal = /the artifact must hold exactly one regular file, site\.tar\.gz/;
+  const check = (fill: (dir: string) => void) => {
+    const temp = mkdtempSync(join(work, "artifact-"));
+    const dir = join(temp, PREVIEW_ARTIFACT);
+    mkdirSync(dir);
+    fill(dir);
+    return spawnSync("bash", ["-c", run], { encoding: "utf8", env: { PATH: process.env.PATH, RUNNER_TEMP: temp } });
+  };
+  const site = (dir: string) => writeFileSync(join(dir, "site.tar.gz"), "x");
+  const refused: Record<string, (dir: string) => void> = {
+    empty: () => {},
+    "another name": (dir) => writeFileSync(join(dir, "other.tar.gz"), "x"),
+    "a second file": (dir) => {
+      site(dir);
+      writeFileSync(join(dir, "extra"), "x");
+    },
+    "a link": (dir) => symlinkSync("/etc/hosts", join(dir, "site.tar.gz")),
+    "a folder": (dir) => mkdirSync(join(dir, "site.tar.gz")),
+  };
+  for (const [name, fill] of Object.entries(refused)) {
+    const result = check(fill);
+    assert.equal(result.status, 1, name);
+    assert.match(result.stdout, refusal, name);
+  }
+  // The size check after it uses GNU stat, which macOS does not have: there only the refusal's absence says it passed.
+  const accepted = check(site);
+  assert.doesNotMatch(accepted.stdout, refusal);
+  if (process.platform === "linux") assert.equal(accepted.status, 0, accepted.stderr);
+});
 
 const bin = join(work, "bin");
 mkdirSync(bin);
