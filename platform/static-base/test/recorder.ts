@@ -7,12 +7,36 @@
 // the shell would skip the stand-in and run the real openssl.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 
 export const IMAGE = process.env.OFFMENU_STATIC_BASE_IMAGE ?? "offmenu-static-base:test";
 export const haveImage =
   spawnSync("docker", ["version"], { encoding: "utf8" }).status === 0 && spawnSync("docker", ["image", "inspect", IMAGE], { encoding: "utf8" }).status === 0;
 /** vitest's skip for a test that needs the image: the reason when it is absent (vitest types skip as a boolean). */
 export const NEEDS_IMAGE = (!haveImage && `${IMAGE} not built (docker build -t offmenu-static-base:test platform/static-base)`) as boolean;
+
+/** Removes a test's folder. On Linux the files the container's user wrote are not ours to delete, so its root empties the folder first. */
+export function removeWork(dir: string, image = IMAGE): void {
+  spawnSync("docker", [
+    "run",
+    "--rm",
+    "--pull=never",
+    "--network",
+    "none",
+    "--user",
+    "0",
+    "-v",
+    `${dir}:/work`,
+    "--entrypoint",
+    "find",
+    image,
+    "/work",
+    "-mindepth",
+    "1",
+    "-delete",
+  ]);
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
+}
 
 /** One request a stand-in client received: the client, host:port, its arguments and the request's text. */
 export interface Recorded {

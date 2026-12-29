@@ -323,7 +323,10 @@ test("fetcher archive checks: good sites pass; links, devices, escapes and bombs
     ["not-gzip", false, Buffer.from("plain text")],
     ["bomb", false, tarGz([file("index.html"), { name: "big.bin", data: Buffer.alloc(257 * 1024 * 1024) }])],
   ];
-  for (const [name, , buffer] of archives) writeFileSync(join(dir, `${name}.tar.gz`), buffer);
+  for (const [name, , buffer] of archives) {
+    writeFileSync(join(dir, `${name}.tar.gz`), buffer);
+    chmodSync(join(dir, `${name}.tar.gz`), 0o644);
+  }
   const script = archives.map(([name]) => `printf '%s ' ${name}; offmenu-fetch --check-tar /in/${name}.tar.gz | tail -1`).join("; ");
   const run = spawnSync(
     "docker",

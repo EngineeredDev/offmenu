@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { createServer as createTlsServer } from "node:https";
@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { afterAll, test } from "vitest";
 
 import { tarGz } from "../../../cli/lib/static.ts";
-import { boxExec, boxWrite, NEEDS_IMAGE, requestLine, runFetch, startBox, stopBox } from "./recorder.ts";
+import { boxExec, boxWrite, NEEDS_IMAGE, removeWork, requestLine, runFetch, startBox, stopBox } from "./recorder.ts";
 import { certificates, haveOpenssl } from "./tls.ts";
 import type { Recorded } from "./recorder.ts";
 import { fakeS3 } from "../../../providers/storage/testdata/fake-s3.ts";
@@ -37,7 +37,7 @@ const IN_IMAGE = { skip: NEEDS_IMAGE, timeout: 120_000 };
 const work = mkdtempSync(join(tmpdir(), "offmenu-fetch-s3-"));
 const CERTS = haveImage && haveOpenssl ? certificates(work) : null;
 // spawnSync's timeout kills only sh; its children may still write here for a moment, so retry.
-afterAll(() => rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+afterAll(() => removeWork(work));
 const BUCKET = "offmenu-static-offmenu-local";
 const ENDPOINT = "http://storage.offmenu-storage.svc.cluster.local:4443";
 

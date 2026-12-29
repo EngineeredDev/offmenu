@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { test } from "vitest";
 
 import { tarGz } from "../../../cli/lib/static.ts";
+import { removeWork } from "./recorder.ts";
 
 /** What the fetcher sends to the fake STS: the fields the fake checks. */
 type StsRequest = { subjectToken?: unknown; audience?: unknown };
@@ -127,7 +128,7 @@ test(
     t.onTestFinished(() => {
       spawnSync("docker", ["rm", "-f", web, fetcher]);
       server.close();
-      rmSync(work, { recursive: true, force: true });
+      removeWork(work, IMAGE);
     });
     const base = `http://${docker(["port", web, "8080/tcp"]).split("\n")[0]}`;
     const get = async (path: string) => {
@@ -274,7 +275,7 @@ test(
     t.onTestFinished(() => {
       spawnSync("docker", ["rm", "-f", fetcher]);
       server.close();
-      rmSync(work, { recursive: true, force: true });
+      removeWork(work, IMAGE);
     });
     const status = (): any => {
       try {
