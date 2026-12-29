@@ -49,7 +49,7 @@ ECHO_IMAGE=registry.k8s.io/gateway-api/conformance/echo-basic:v0.1.0@sha256:640d
 
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --context "$CTX" "$@"); }
 helm() { (cd "$repo_root" && mise exec -- helm --kube-context "$CTX" "$@"); }
 node_() { (cd "$repo_root" && mise exec -- node "$@"); }

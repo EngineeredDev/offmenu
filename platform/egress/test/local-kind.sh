@@ -22,7 +22,7 @@ BUSYBOX=docker.io/library/busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3
 
 work="$(mktemp -d)"
 export KUBECONFIG="$work/kubeconfig"
-kind() { (cd "$repo_root" && mise exec ubi:kubernetes-sigs/kind@0.30.0 -- kind "$@"); }
+kind() { (cd "$repo_root" && mise exec kind@0.30.0 -- kind "$@"); }
 k() { (cd "$repo_root" && mise exec -- kubectl --context "kind-$CLUSTER" "$@"); }
 cleanup() {
   if [[ "${KEEP:-}" != 1 ]]; then kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; fi
