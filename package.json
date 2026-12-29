@@ -2,7 +2,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "Dev-only tools: type check, lint, format, tests. Never exported, never installed in CI or copied into an image.",
+  "description": "Dev-only tools: type check, lint, format, tests. Never exported and never copied into an image.",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "lint": "oxlint --disable-nested-config .",
